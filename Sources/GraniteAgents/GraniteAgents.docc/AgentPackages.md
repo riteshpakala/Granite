@@ -119,6 +119,9 @@ reads it as `context.host`.
 - `directory`: the folder the app works in (the same folder an `Input`'s `directory` field is filled with).
 - `ask`: what the person asked, in their words. It is not a field of the input: a model writes the call, it
   never writes the person's request, so the ask rides the host and never lands in a tool call's JSON.
+- `phase`: the phase of the app's work the call is made in, an ``AgentPhase``: `sourcing`, `strategizing`, `craft`
+  or `test`. Like the ask it rides the host: the app knows where its work stands, and a model does not write it.
+  Nil from an app that has no phases.
 - `attachments`: the files the person attached, absolute paths, handed only to a package that declares their
   type in `takes` (`["public.image"]`). A call whose input names no file reads the one it means from here; like
   the ask, the files ride the host and never a tool call's JSON.
@@ -138,6 +141,29 @@ public static let needs = [AgentNeed(word: "veil", why: "seals each rendered pag
 let sealed = try await context.host.agents(for: Self.word, needing: "veil")
     .call("veil", input: VeilCall(action: "seal", path: page), as: VeilAnswer.self)
 ```
+
+A package says where it belongs in an app's work, and what it requires of the machine:
+
+```swift
+public static let phases: [AgentPhase] = [.sourcing, .strategizing, .craft, .test]   // where the app's model may call it on its own choice
+public static let requires: [AgentRequirement] = [.internet]                         // offered only while this holds
+
+// in the run: do what matters in that moment
+switch context.host.phase {
+case .sourcing: break       // what an answer or a plan will stand on
+case .strategizing: break   // what a plan's steps must say
+case .craft: break          // the step at hand
+case .test: break           // what was made, read back
+case nil: break             // a call made with JSON alone: as the input asks
+}
+```
+
+- The list is the package's own statement of where it is available. An app shows it to its model, offers the
+  package in those phases only, and hands every call its phase. A package that lists none is available in `craft`
+  and `test`.
+- A call made in `sourcing` or `strategizing` must change nothing: no file in the app's folder, nothing outside
+  the machine. An answer from such a call that names a path in the app's folder is refused as kind `answer`.
+- A field a call fills wins over what the phase would choose.
 
 ```swift
 public static let takes = ["public.image"]                                      // the person's pictures reach the run

@@ -129,6 +129,10 @@ echo '{"perform":{"word":"parrot","input":{"text":"hi"},"model":false}}' | agent
   `keeps` something; both cross the wire in `perform`, and only when offered.
 - A host offers a call the agents its package `needs` that it can serve (`perform.agents`), runs each as a call of
   its own, and answers `called` by id; it refuses a word it did not offer, and a cycle, before waiting on a lane.
+- A host offers an agent to its model only in the `phases` the agent lists and while what it `requires` holds, and
+  sends every call the phase it is made in (`perform.phase`), left out by a host that has no phases.
+- A host that learns its environment late (a login shell's PATH) hands `AgentShelf.entries` a provider, asked at
+  every process start.
 - A host checks the digest before every launch, and installs again rather than running a changed executable.
 - A host rebuilds to take what an agent's dependencies resolve to now, and says what moved from `dependencies`.
 

@@ -195,8 +195,24 @@
           },
           "type" : "array"
         },
+        "phases" : {
+          "description" : "the phases of a host's work in which its model may call it on its own choice; left out: craft and test; empty: only on a person's word",
+          "items" : {
+            "$ref" : "#/$defs/phase"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
         "reportRule" : {
           "type" : "string"
+        },
+        "requires" : {
+          "description" : "what must be true of the machine for a call to work: internet; a host ignores a requirement it does not know",
+          "items" : {
+            "pattern" : "^[a-z][a-z0-9-]*$",
+            "type" : "string"
+          },
+          "type" : "array"
         },
         "schema" : {
           "$ref" : "#/$defs/schema"
@@ -336,6 +352,16 @@
         "why"
       ],
       "type" : "object"
+    },
+    "phase" : {
+      "description" : "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work) and test (the work checked and put right) may",
+      "enum" : [
+        "sourcing",
+        "strategizing",
+        "craft",
+        "test"
+      ],
+      "type" : "string"
     },
     "refusal" : {
       "properties" : {

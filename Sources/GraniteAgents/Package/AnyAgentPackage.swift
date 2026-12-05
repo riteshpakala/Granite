@@ -32,6 +32,11 @@ public struct AnyAgentPackage: Sendable {
     /// The agents it calls, each by its word (`GraniteAgentPackage.needs`): a host offers the ones it can serve as
     /// `AgentHost.agents`.
     public let needs: [AgentNeed]
+    /// The phases of a host's work in which its model may call it on its own choice (`GraniteAgentPackage.phases`),
+    /// each once, in the order of the work.
+    public let phases: [AgentPhase]
+    /// What must be true of the machine for a call to work (`GraniteAgentPackage.requires`).
+    public let requires: [AgentRequirement]
     private let call: @Sendable (Data, AgentHost) async throws -> Data
 
     public init<P: GraniteAgentPackage>(_ package: P.Type) {
@@ -47,6 +52,8 @@ public struct AnyAgentPackage: Sendable {
         takes = P.takes
         keeps = P.keeps
         needs = P.needs
+        phases = AgentPhase.ordered(P.phases)
+        requires = P.requires
         call = { data, host in try await Self.perform(P.self, data, host: host) }
     }
 
@@ -54,7 +61,8 @@ public struct AnyAgentPackage: Sendable {
     /// wherever the package lives. `RemoteAgent` makes one whose call runs a process of its own.
     public init(word: String, summary: String, module: String, type: String, schema: GraniteSchema, fields: [String: String],
                 lanes: Int?, guide: String, makes: [AgentMake] = [], takes: [String] = [], keeps: String? = nil,
-                needs: [AgentNeed] = [], perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
+                needs: [AgentNeed] = [], phases: [AgentPhase] = AgentPhase.unlisted, requires: [AgentRequirement] = [],
+                perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
         self.word = word
         self.summary = summary
         self.module = module
@@ -67,6 +75,8 @@ public struct AnyAgentPackage: Sendable {
         self.takes = takes
         self.keeps = keeps
         self.needs = needs
+        self.phases = AgentPhase.ordered(phases)
+        self.requires = requires
         call = perform
     }
 
@@ -123,7 +133,10 @@ public struct AnyAgentPackage: Sendable {
             let refusal = AgentRefusal(.answer, "\(P.word) answered something that is not an object")
             throw AgentPackageError.refused(word: P.word, refusal: refusal, said: "\(refusal)")
         }
-        let problems = AgentAnswerCheck.problems(in: object, word: P.word, makes: P.makes, directory: offered.directory)
+        // PIN: a call made where nothing changes is held to it only when the agent listed that phase; one the host
+        // called there on a person's word made no such promise.
+        let quiet = offered.phase.flatMap { P.phases.contains($0) && !$0.changes ? $0 : nil }
+        let problems = AgentAnswerCheck.problems(in: object, word: P.word, makes: P.makes, directory: offered.directory, quiet: quiet)
         guard problems.isEmpty else {
             let refusal = AgentRefusal(.answer, problems)
             throw AgentPackageError.refused(word: P.word, refusal: refusal, said: "\(P.word)'s answer breaks \(AgentAnswerStandard.format): \(refusal)")

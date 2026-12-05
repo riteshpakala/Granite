@@ -49,6 +49,10 @@ public enum AgentSchemaJSON {
             "keeps": described(string, "what it keeps between calls, in a sentence a host may show; asks the host for a folder of its own"),
             "needs": described(["type": "array", "items": ["$ref": "#/$defs/need"]],
                                "the agents it calls to do its work, each by its word; a host offers the ones it can serve, and a run may call no other"),
+            "phases": described(["type": "array", "uniqueItems": true, "items": ["$ref": "#/$defs/phase"]],
+                                "the phases of a host's work in which its model may call it on its own choice; left out: craft and test; empty: only on a person's word"),
+            "requires": described(["type": "array", "items": ["type": "string", "pattern": "^[a-z][a-z0-9-]*$"]],
+                                  "what must be true of the machine for a call to work: internet; a host ignores a requirement it does not know"),
             "toolNames": ["type": "array", "items": string],
             "budget": ["type": "string", "enum": WorkerBudget.allCases.map(\.rawValue)],
             "shell": ["type": "boolean"],
@@ -74,6 +78,10 @@ public enum AgentSchemaJSON {
             "source": described(string, "where it can be had when a host has no store to find it in: a git URL"),
         ],
     ]
+
+    nonisolated(unsafe) static let phase: [String: Any] = described(
+        ["type": "string", "enum": AgentPhase.allCases.map(\.rawValue)],
+        "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work) and test (the work checked and put right) may")
 
     nonisolated(unsafe) static let refusal: [String: Any] = [
         "type": "object", "required": ["kind", "reasons"],
@@ -122,8 +130,8 @@ public enum AgentSchemaJSON {
     ]
 
     static var definitions: [String: Any] {
-        ["schema": schemaForm, "field": field, "entry": entryObject, "make": make, "need": need, "refusal": refusal, "answer": answerObject,
-         "interaction": interaction]
+        ["schema": schemaForm, "field": field, "entry": entryObject, "make": make, "need": need, "phase": phase, "refusal": refusal,
+         "answer": answerObject, "interaction": interaction]
     }
 
     /// One agent, described: what `--describe` prints and an installation keeps.
@@ -148,6 +156,7 @@ public enum AgentSchemaJSON {
             "type": "object", "required": ["word", "input", "model"],
             "properties": ["word": string, "input": described([String: Any](), "the call's input, as its schema says"),
                            "directory": string, "ask": described(string, "what the person asked, in their words"),
+                           "phase": described(["$ref": "#/$defs/phase"], "the phase of the host's work the call is made in; left out by a host that has no phases"),
                            "attachments": described(["type": "array", "items": string],
                                                     "the person's files the host hands the call, absolute paths, only of a type the agent takes"),
                            "support": described(string, "a folder of the agent's own, kept by the host across calls, installs and rebuilds"),

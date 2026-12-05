@@ -39,8 +39,9 @@ import Foundation
 /// works in and does not show it to a model. An `Output` that wrote files says where in `path` or `paths`; one
 /// that conforms to `AgentAnswer` answers `granite-answer/1`, checked and stamped before it leaves the process.
 /// PIN: what else the app offers — the person's ask, the files they attached (when `takes` covers them), a folder of
-/// the agent's own (when it `keeps` something), a note it shows, the model it has loaded, the agents it `needs` —
-/// a run reads through `context.host`, `.none` when the call came with JSON alone.
+/// the agent's own (when it `keeps` something), a note it shows, the model it has loaded, the agents it `needs`, the
+/// phase of its work the call is made in (among the `phases` the agent lists) — a run reads through `context.host`,
+/// `.none` when the call came with JSON alone.
 public protocol GraniteAgentPackage: Sendable {
     /// What a call carries, decoded from the caller's JSON. Its fields are the package's schema.
     associatedtype Input: Codable & Sendable
@@ -78,6 +79,15 @@ public protocol GraniteAgentPackage: Sendable {
     /// The agents it calls to do its work, each by its word (`AgentNeed`): a run calls them through
     /// `context.host.agents`, and may call no other. A host offers the ones it can serve. Default: none.
     static var needs: [AgentNeed] { get }
+    /// The phases of a host's work in which its model may call the agent on its own choice (`AgentPhase`): the agent's
+    /// own statement of where it is available, which a host shows its model and holds a call to. A run reads the phase
+    /// its call was made in from `context.host.phase` and does what matters then. An agent that lists `sourcing` or
+    /// `strategizing` says a call made there changes nothing. An empty list: only on a person's word. Default: craft
+    /// and test.
+    static var phases: [AgentPhase] { get }
+    /// What must be true of the machine for a call to work (`AgentRequirement`): `.internet` is the first. A host
+    /// offers the agent only while each requirement it knows holds. Default: nothing.
+    static var requires: [AgentRequirement] { get }
 
     /// Makes what every run computes with. Called once, on the first call.
     static func compute() async throws -> Compute
@@ -97,6 +107,8 @@ extension GraniteAgentPackage {
     public static var takes: [String] { [] }
     public static var keeps: String? { nil }
     public static var needs: [AgentNeed] { [] }
+    public static var phases: [AgentPhase] { AgentPhase.unlisted }
+    public static var requires: [AgentRequirement] { [] }
 }
 
 extension GraniteAgentPackage where Compute == Void {

@@ -6,12 +6,18 @@
 //        standard lists: a client ignores a kind it does not know, so a package may say one before clients do.
 //  PIN:  PATHS COMPARED AS FILES. Each path is read against the host's folder (a relative one) and standardized on
 //        both sides, so an answer that says `paths` relative and `made` absolute is not refused for it.
+//  PIN:  A QUIET PHASE WRITES NOTHING INTO THE HOST'S FOLDER. An agent that lists `sourcing` or `strategizing` says a
+//        call made there changes nothing (`AgentPhase`). Of that promise the check can see the files: an answer from
+//        such a call that names a path inside the host's folder is refused. What it keeps in its own folder
+//        (`AgentHost.support`) is not the host's work, and is not held.
 
 import Foundation
 
 public enum AgentAnswerCheck {
     /// Every way `answer` breaks the standard, one sentence each; empty when it keeps it.
-    public static func problems(in answer: [String: AgentJSON], word: String, makes: [AgentMake], directory: String?) -> [String] {
+    /// `quiet` is the phase the call was made in when the package listed it and it changes nothing; nil otherwise.
+    public static func problems(in answer: [String: AgentJSON], word: String, makes: [AgentMake], directory: String?,
+                                quiet: AgentPhase? = nil) -> [String] {
         var problems: [String] = []
         for key in AgentAnswerStandard.stamped where answer[key] != nil {
             problems.append("`\(key)` is the runner's to say: an answer does not encode it")
@@ -26,6 +32,12 @@ public enum AgentAnswerCheck {
             }
         case nil: problems.append("`paths` is missing: an answer names every file it wrote, `[]` when none")
         default: problems.append("`paths` is not a list of paths")
+        }
+        if let quiet, let directory {
+            let folder = resolved(".", under: directory)
+            for path in paths.sorted() where path == folder || path.hasPrefix(folder + "/") {
+                problems.append("`paths` names \(path), in the host's folder: \(word) lists `\(quiet.rawValue)`, and a call made there changes nothing")
+            }
         }
         switch answer["path"] {
         case nil, .null?: break

@@ -37,6 +37,12 @@ public struct AgentShelf: Sendable {
     /// Every agent on the shelf, as a roster keeps them: each call one process of its runner, refused when the
     /// executable changed.
     public func entries(environment: [String: String] = ProcessInfo.processInfo.environment) -> [GraniteRosterEntry] {
+        entries(environment: { environment })
+    }
+
+    /// The same entries, each call's process given the environment `environment` answers when it starts: a host
+    /// that learns its environment after it read the shelf (`AgentProcess`).
+    public func entries(environment: @escaping @Sendable () -> [String: String]) -> [GraniteRosterEntry] {
         installations().flatMap { installation in
             RemoteAgent.entries(installation.entries, executable: executable(of: installation), environment: environment,
                                 check: { [self] in try verify(installation) })

@@ -5,19 +5,32 @@
 //  PIN:  ONE PROCESS, ONE CALL, THEN RELEASED. Nothing of a call outlives it: the GPU device, the web page, the
 //        model's asks are the process's, and the process is gone when the answer is in. A call that will not
 //        end is ended: cancelling sends `cancel` and SIGTERM to its group, and SIGKILL follows the grace.
+//  PIN:  THE ENVIRONMENT IS READ WHEN A PROCESS STARTS. A host that learns its environment late (a login shell's
+//        PATH, read after launch) hands a provider, asked at every start, so an agent finds the tools the person
+//        has (`gh`, `hf`) whenever the host has learned where they are. A dictionary is one that never changes.
 
 #if os(macOS)
 import Foundation
 
 public struct AgentProcess: Sendable {
     public let executable: URL
-    public let environment: [String: String]
+    private let provided: @Sendable () -> [String: String]
+
+    /// The environment a process started now is given: the host's, as it stands, and `GRANITE_AGENT`.
+    public var environment: [String: String] {
+        var environment = provided()
+        environment["GRANITE_AGENT"] = "1"
+        return environment
+    }
 
     public init(executable: URL, environment: [String: String] = ProcessInfo.processInfo.environment) {
+        self.init(executable: executable, environment: { environment })
+    }
+
+    /// A process whose environment is asked of `environment` at every start.
+    public init(executable: URL, environment: @escaping @Sendable () -> [String: String]) {
         self.executable = executable
-        var environment = environment
-        environment["GRANITE_AGENT"] = "1"
-        self.environment = environment
+        provided = environment
     }
 
     /// What the executable carries, as `--describe` says it: nothing is made to say it.
@@ -41,7 +54,7 @@ public struct AgentProcess: Sendable {
         guard let json = AgentJSON(data: input) else { throw AgentRemoteError.unreadable(word: word, reason: "the input is not JSON") }
         let directory = host.directory.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let child = try AgentChild(executable: executable, arguments: [], directory: directory, environment: environment)
-        let call = AgentWire.Perform(word: word, input: json, directory: host.directory, ask: host.ask,
+        let call = AgentWire.Perform(word: word, input: json, directory: host.directory, ask: host.ask, phase: host.phase,
                                      attachments: host.attachments.isEmpty ? nil : host.attachments, support: host.support,
                                      model: host.model != nil, agents: host.agents.map(\.words))
         let asks = AskCount()

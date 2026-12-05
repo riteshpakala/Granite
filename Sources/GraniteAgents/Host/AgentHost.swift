@@ -1,12 +1,17 @@
 //  WHAT: What the app that runs a package offers the run beside its JSON: the folder it works in, what the
-//        person asked, the files the person attached, a folder of the agent's own, a line of progress the app
-//        shows, the model it has loaded, and the agents it calls for the package. A run reads it through `context.host`.
+//        person asked, the phase of its work the call is made in, the files the person attached, a folder of the
+//        agent's own, a line of progress the app shows, the model it has loaded, and the agents it calls for the
+//        package. A run reads it through `context.host`.
 //  PIN:  OFFERED, NEVER ASSUMED. `.none` offers nothing, so an app without a model still runs every package;
 //        a package that cannot work without the model asks for it with `model(for:)`, which says whose run
 //        went without.
 //  PIN:  THE ASK IS NOT A PARAMETER. A model writes a call's input; it never writes what the person asked, so
 //        the ask rides the host, not the schema, and never lands in the tool call a transcript keeps. The files
 //        the person attached and the agent's own folder ride it for the same reason.
+//  PIN:  THE PHASE IS NOT A PARAMETER EITHER. A model does not write which phase its host's work is in; the host
+//        knows it, and says it, so a run does what matters in that moment: what an answer stands on while the host
+//        sources, what a plan must say while it strategizes, the step at hand in craft, what was made read back in
+//        test. Nil from a host that has no phases (a script, a test): the run does as its input asks.
 
 import Foundation
 
@@ -17,6 +22,8 @@ public struct AgentHost: Sendable {
     public let directory: String?
     /// What the person asked, in their words; nil when no person asked (a script, a test).
     public let ask: String?
+    /// The phase of the host's work the call is made in (`AgentPhase`); nil when the host has no phases.
+    public let phase: AgentPhase?
     /// The files the person attached that the host hands this run, absolute paths: only those whose type the
     /// package takes (`GraniteAgentPackage.takes`). Empty when there are none, or the package takes none.
     public let attachments: [String]
@@ -32,10 +39,10 @@ public struct AgentHost: Sendable {
     /// A line of progress, shown as the host shows its agents' work (an agent map, a log).
     public let note: @Sendable (String) -> Void
 
-    public init(directory: String? = nil, ask: String? = nil, attachments: [String] = [], support: String? = nil,
-                model: (any AgentHostModel)? = nil, agents: (any AgentHostAgents)? = nil,
+    public init(directory: String? = nil, ask: String? = nil, phase: AgentPhase? = nil, attachments: [String] = [],
+                support: String? = nil, model: (any AgentHostModel)? = nil, agents: (any AgentHostAgents)? = nil,
                 note: @escaping @Sendable (String) -> Void = { _ in }) {
-        self.directory = directory; self.ask = ask; self.attachments = attachments; self.support = support
+        self.directory = directory; self.ask = ask; self.phase = phase; self.attachments = attachments; self.support = support
         self.model = model; self.agents = agents; self.note = note
     }
 
@@ -56,6 +63,7 @@ public struct AgentHost: Sendable {
 
     /// The same host, offering `agents` instead.
     public func serving(_ agents: (any AgentHostAgents)?) -> AgentHost {
-        AgentHost(directory: directory, ask: ask, attachments: attachments, support: support, model: model, agents: agents, note: note)
+        AgentHost(directory: directory, ask: ask, phase: phase, attachments: attachments, support: support, model: model,
+                  agents: agents, note: note)
     }
 }

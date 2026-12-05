@@ -69,7 +69,8 @@ public struct Marble: GraniteAgentPackage {
 ```
 
 - It must declare `word`, `summary`, `Input` and `Output` (both `Codable`), and `run`.
-- It may declare `fields`, `guide`, `lanes` (2 when left out), `makes`, `takes`, `keeps` and `needs` (§3), and `compute()`.
+- It may declare `fields`, `guide`, `lanes` (2 when left out), `makes`, `takes`, `keeps`, `needs`, `phases` and
+  `requires` (§3), and `compute()`.
 - Its `Output` should conform to `AgentAnswer` (§4.2): an output that does is checked and stamped before it
   leaves the process. One that does not answers as it always did, until the requirement lands (§11).
 - `output(from:)` reads the answer off the run's events. When the output is the event type, it is the last event.
@@ -131,6 +132,38 @@ static let needs = [AgentNeed(word: "veil", why: "seals each rendered page", sou
 With `makes`, they say what passes between an agent and its host outside the input: `takes` what it reads from
 the host, `keeps` what it keeps with the host, `needs` whom it asks the host to call, and `makes` what it writes
 into the host's folder.
+
+- `phases` lists the phases of a host's work in which the host's model may call the agent on its own choice, each
+  an `AgentPhase`. It is the agent's own statement of where it is available: a host shows it to its model
+  ("available in sourcing, strategizing, craft, test"), offers the agent in those phases only, and hands every
+  call the phase it is made in (§6).
+
+  | Phase | The host is | A call made there |
+  | --- | --- | --- |
+  | `sourcing` | Gathering what an answer or a plan will stand on | Changes nothing |
+  | `strategizing` | Deciding what to do: a plan is being written | Changes nothing |
+  | `craft` | Doing the work | May make and change things |
+  | `test` | Checking the work, and putting right what the checks found | May make and change things |
+
+  - An agent that lists none is available in `craft` and `test`. An empty list means only on a person's word.
+  - An agent that lists `sourcing` or `strategizing` must change nothing in a call made there: no file in the
+    host's folder, nothing outside the machine. An answer from such a call that names a path in the host's
+    folder is refused as kind `answer` (§4.4). What it writes under its own folder (`keeps`) is not held.
+  - An agent should read the phase and do what matters then: what an answer stands on while the host sources,
+    what a plan must say while it strategizes, the step at hand in craft, what was made read back in test. A
+    field the call fills must win over what the phase would choose.
+  - A host may call an agent in any phase on a person's word. An agent called in a phase it did not list made
+    no promise about it.
+- `requires` lists what must be true of the machine for a call to work, each an `AgentRequirement`, one
+  lowercase word: `internet` is the first. A host offers the agent only while each requirement it knows holds,
+  and must ignore one it does not know.
+
+```swift
+static let phases: [AgentPhase] = [.sourcing, .strategizing, .craft, .test]
+static let requires: [AgentRequirement] = [.internet]
+```
+
+They say when a host offers the agent at all: in which phases of its work, and on what kind of machine.
 
 ## 4. Input and output
 
@@ -258,6 +291,7 @@ A run reads what its host offers through `context.host`, an `AgentHost`:
 | --- | --- | --- |
 | `directory` | The folder the host works in | nil: the call has no folder |
 | `ask` | What the person asked, in their words | nil: no person asked (a script, a test) |
+| `phase` | The phase of the host's work the call is made in (`AgentPhase`, §3) | nil: the host has no phases, and the run does as its input asks |
 | `attachments` | The person's files the host hands the run, absolute paths: only those whose type the agent `takes` (§3) | `[]`: none, or the agent takes none |
 | `support` | A folder of the agent's own, which the host keeps across calls, installs and rebuilds | nil: the host offers none, or the agent declares no `keeps` |
 | `note(_:)` | A line of progress the host shows as it shows its agents' work | Does nothing |
@@ -277,6 +311,8 @@ A run reads what its host offers through `context.host`, an `AgentHost`:
   `host` to the caller, since the caller's call was not what was wrong. A word the agent never declared throws
   `.undeclared`, a fault.
 - The ask is never a field of `Input`. A model writes a call's input; it never writes what the person asked.
+- The phase is never a field of `Input` either. The host knows which phase its work is in and says it; a model
+  does not write it. A host hands the agents it calls for a run (`agents`) the phase it handed that run.
 - Attachments and the support folder are never fields of `Input` either. A model names the files it means in
   the input (a `path`); the files the person attached ride the host, and an agent reads the one a call means
   from `attachments` when its input names none.
@@ -298,9 +334,11 @@ holds them.
 ```
 
 - Every entry has `kind` (`package` or `worker`), `word`, `summary`, `module` and `type`.
-- A package's entry adds `schema`, `fields`, `lanes`, `guide`, `makes`, `takes`, `keeps` and `needs` (§3), so a
-  host knows what to hand a call, whether to place a folder for it and which agents to offer it, without running
-  the agent.
+- A package's entry adds `schema`, `fields`, `lanes`, `guide`, `makes`, `takes`, `keeps`, `needs`, `phases` and
+  `requires` (§3), so a host knows what to hand a call, whether to place a folder for it, which agents to offer
+  it, in which phases its model may call it and what the machine must offer, without running the agent.
+- `phases` is left out by an agent that lists none (craft and test), and `requires` by one that requires
+  nothing.
 - A worker's entry adds `toolNames`, `budget`, `shell` and `reportRule`. A worker described by an entry opens
   its prompt as its host's workers do.
 
@@ -316,7 +354,7 @@ itself by its one key. The runner writes to its stdout and reads its stdin. Its 
 | Message | From | When | Body |
 | --- | --- | --- | --- |
 | `hello` | runner | first | `wire` (`"granite-agent/1"`), `pid`, `answer` (`"granite-answer/1"` from a runner whose calls keep it) |
-| `perform` | host | after `hello` | `word`, `input`, `directory`, `ask`, `attachments`, `support` and `agents` (§6, each only when the host offers it), `model` (whether the host offers one) |
+| `perform` | host | after `hello` | `word`, `input`, `directory`, `ask`, `phase`, `attachments`, `support` and `agents` (§6, each only when the host offers it), `model` (whether the host offers one) |
 | `note` | runner | any time | a line of progress |
 | `model` | runner | any time | `id`, `kind` (`object` or `text`), `schema`, `system`, `user`, `maxTokens`, `seconds` |
 | `answer` | host | after a `model` | `id`, and exactly one of `object`, `text` or `error` |
@@ -433,7 +471,8 @@ A host installs a package as a runner on its shelf:
 - **The version.** `granite-agent/<major>` names the wire, the entry and the installation together.
 - **A minor change** adds an optional field. A reader must ignore fields it does not know, so it stays
   `granite-agent/1`. `makes`, `hello.answer`, `refused`, the answer's reserved keys, `takes`, `keeps`,
-  `needs`, `perform`'s `attachments`, `support` and `agents`, and the installation's `dependencies` came so. The
+  `needs`, `phases`, `requires`, `perform`'s `attachments`, `support`, `agents` and `phase`, and the installation's
+  `dependencies` came so. The
   `agent` and `called` messages came in place too, while Granite is unreleased: a runner sends `agent` only
   when its host's `perform` offered `agents`, so a host from before them is never sent one.
 - **The answer.** `granite-answer/<major>` names the answer (§4.2) apart from the wire: a new reserved key is
@@ -464,6 +503,9 @@ A host installs a package as a runner on its shelf:
       `context.host.support` only.
 - [ ] An agent that calls another declares it in `needs`, calls it only through `context.host.agents`, and says
       a needed agent's refusal as its host's.
+- [ ] An agent a model may call before the work is under way lists its `phases`; a call made in `sourcing` or
+      `strategizing` changes nothing; it reads `context.host.phase` and does what matters then. One that cannot
+      work without the network declares `requires`.
 - [ ] `guide` says how to use it well when `summary` cannot.
 - [ ] Each agent has its two-line record, and a test finds it with `GraniteRoster.discovered()`.
 - [ ] Nothing prints for a host to read: notes go through `context.host.note`.
@@ -477,6 +519,8 @@ A host installs a package as a runner on its shelf:
       does not answer.
 - [ ] It offers a run the agents it `needs` that it can serve (`perform.agents`), runs each as a call of its own,
       answers `called` by id, and refuses an undeclared word and a cycle.
+- [ ] It offers an agent to its model only in the `phases` the agent lists and while what it `requires` holds,
+      shows the model the list as the agent's own statement, and hands every call its phase (`perform.phase`).
 - [ ] It reaps each process, and reports what it took, its asks counted.
 - [ ] It reads a refusal by its kind, and a fault as a fault.
 - [ ] It performs the interactions it has a compatible way to perform, and ignores the rest, a kind it does not

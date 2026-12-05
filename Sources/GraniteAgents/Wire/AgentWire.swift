@@ -65,6 +65,9 @@ public enum AgentWire: Sendable, Equatable {
         public var input: AgentJSON
         public var directory: String?
         public var ask: String?
+        /// The phase of the host's work the call is made in (`AgentHost.phase`); sent only by a host that has phases,
+        /// so a call without it is the line it always was.
+        public var phase: AgentPhase?
         /// The person's files the host hands the call, absolute paths (`AgentHost.attachments`); sent only when there
         /// are some, so a call without them is the line it always was.
         public var attachments: [String]?
@@ -75,9 +78,9 @@ public enum AgentWire: Sendable, Equatable {
         /// The agents the host will call for the run (`AgentHost.agents`), by word; sent only when it offers some, so a
         /// call without them is the line it always was.
         public var agents: [String]?
-        public init(word: String, input: AgentJSON, directory: String? = nil, ask: String? = nil, attachments: [String]? = nil,
-                    support: String? = nil, model: Bool = false, agents: [String]? = nil) {
-            self.word = word; self.input = input; self.directory = directory; self.ask = ask
+        public init(word: String, input: AgentJSON, directory: String? = nil, ask: String? = nil, phase: AgentPhase? = nil,
+                    attachments: [String]? = nil, support: String? = nil, model: Bool = false, agents: [String]? = nil) {
+            self.word = word; self.input = input; self.directory = directory; self.ask = ask; self.phase = phase
             self.attachments = attachments; self.support = support; self.model = model; self.agents = agents
         }
     }

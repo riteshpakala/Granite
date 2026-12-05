@@ -64,6 +64,12 @@ final class AgentWireTests: XCTestCase {
         XCTAssertNil(read.agents, "and no agents")
         let calling = AgentWire.perform(.init(word: "needy", input: .object([:]), agents: ["veil"]))
         XCTAssertTrue(String(decoding: try calling.line(), as: UTF8.self).contains(#""agents":["veil"]"#))
+        XCTAssertNil(read.phase, "and no phase")
+        let phased = AgentWire.perform(.init(word: "web", input: .object([:]), phase: .strategizing))
+        XCTAssertEqual(String(decoding: try phased.line(), as: UTF8.self),
+                       #"{"perform":{"input":{},"model":false,"phase":"strategizing","word":"web"}}"# + "\n")
+        guard case .perform(let phasedRead) = try AgentWire.read(try phased.line()) else { return XCTFail() }
+        XCTAssertEqual(phasedRead.phase, .strategizing, "the phase of the host's work reads back")
     }
 
     func testAFieldAReaderDoesNotKnowIsIgnoredAndAMessageItDoesNotKnowIsNot() throws {

@@ -12,6 +12,14 @@ public enum RemoteAgent {
     public static func entries(_ described: [AgentWire.Entry], executable: URL,
                                environment: [String: String] = ProcessInfo.processInfo.environment,
                                check: @escaping @Sendable () throws -> Void = {}) -> [GraniteRosterEntry] {
+        entries(described, executable: executable, environment: { environment }, check: check)
+    }
+
+    /// The same entries, each call's process given the environment `environment` answers when it starts
+    /// (`AgentProcess`).
+    public static func entries(_ described: [AgentWire.Entry], executable: URL,
+                               environment: @escaping @Sendable () -> [String: String],
+                               check: @escaping @Sendable () throws -> Void = {}) -> [GraniteRosterEntry] {
         let process = AgentProcess(executable: executable, environment: environment)
         return described.map { entry in
             let lanes = RemoteLanes(limit: entry.lanes ?? 2)

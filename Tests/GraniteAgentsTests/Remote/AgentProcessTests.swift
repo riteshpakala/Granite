@@ -35,12 +35,42 @@ final class AgentProcessTests: XCTestCase {
         let entries = try await AgentProcess(executable: Self.runner).describe()
         XCTAssertEqual(entries.map(\.word), ["parrot"])
         XCTAssertEqual(entries.first?.module, "AgentRunnerFixture")
-        XCTAssertEqual(entries.first?.schema?.fields.map(\.name), ["text", "notes", "askModel", "delay", "crash", "fail", "fault", "callAgent", "directory"],
+        XCTAssertEqual(entries.first?.schema?.fields.map(\.name), ["text", "notes", "askModel", "delay", "crash", "fail", "fault", "callAgent", "env", "directory"],
                        "the schema crossed in its own order")
         XCTAssertEqual(entries.first?.guide, "Give it text; it says it back.")
         XCTAssertEqual(entries.first?.takes, ["public.image"], "what it reads of the person's files, said without running it")
         XCTAssertEqual(entries.first?.keeps, "the lines it has said")
         XCTAssertEqual(entries.first?.needs, [AgentNeed(word: "echo", why: "says the text back")], "and what it needs")
+        XCTAssertEqual(entries.first?.phases, [.sourcing, .craft, .test], "where its host's model may call it on its own choice")
+        XCTAssertEqual(entries.first?.requires, [.internet], "and what it requires of the machine")
+    }
+
+    /// The phase of the host's work rides the call across the pipe, and a host that has none sends none.
+    func testThePhaseOfTheHostsWorkCrossesTheWire() async throws {
+        let called = try await AgentProcess(executable: Self.runner).perform(
+            word: "parrot", input: Data(#"{"text": "hi"}"#.utf8), host: AgentHost(phase: .sourcing))
+        XCTAssertEqual(try said(called)["phase"] as? String, "sourcing")
+        let alone = try await AgentProcess(executable: Self.runner).perform(word: "parrot", input: Data(#"{"text": "hi"}"#.utf8), host: .none)
+        XCTAssertNil(try said(alone)["phase"], "a host with no phases says none")
+    }
+
+    /// A host that learns its environment after it made the process (a login shell's PATH) is asked at every start.
+    func testAProcessIsGivenTheEnvironmentAsItStandsWhenItStarts() async throws {
+        let learned = Notes()
+        let process = AgentProcess(executable: Self.runner, environment: {
+            var environment = ProcessInfo.processInfo.environment
+            environment["PARROT_SAYS"] = learned.all.last ?? "nothing yet"
+            return environment
+        })
+        let input = Data(#"{"text": "hi", "env": "PARROT_SAYS"}"#.utf8)
+        let first = try await process.perform(word: "parrot", input: input, host: .none)
+        XCTAssertEqual(try said(first)["envSaid"] as? String, "nothing yet")
+        learned.add("the login path")
+        let second = try await process.perform(word: "parrot", input: input, host: .none)
+        XCTAssertEqual(try said(second)["envSaid"] as? String, "the login path", "the same process value, a later start, what the host knows by then")
+        let marked = try await process.perform(word: "parrot", input: Data(#"{"text": "hi", "env": "GRANITE_AGENT"}"#.utf8), host: .none)
+        XCTAssertEqual(try said(marked)["envSaid"] as? String, "1", "and every start is still told it is an agent's")
+        XCTAssertEqual(AgentProcess(executable: Self.runner, environment: ["A": "b"]).environment, ["A": "b", "GRANITE_AGENT": "1"])
     }
 
     func testOneCallInAProcessOfItsOwn() async throws {
