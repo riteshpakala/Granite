@@ -55,6 +55,9 @@ public enum AgentSchemaJSON {
                                   "what must be true of the machine for a call to work: internet; a host ignores a requirement it does not know"),
             "secrets": described(["type": "array", "items": ["$ref": "#/$defs/secret"]],
                                  "the secrets it may ask its host for, by name; a host keeps the values and hands a call only these, never in its input"),
+            "actions": described(["type": "array", "items": ["$ref": "#/$defs/action"]], "what a call may ask it to do; left out when it declares none"),
+            "references": described(["type": "array", "items": ["$ref": "#/$defs/reference"]], "the tables its actions know, as data"),
+            "output": described(["$ref": "#/$defs/schema"], "the keys its actions give, as its Output's decoding reads them; left out with actions"),
             "toolNames": ["type": "array", "items": string],
             "budget": ["type": "string", "enum": WorkerBudget.allCases.map(\.rawValue)],
             "shell": ["type": "boolean"],
@@ -90,6 +93,43 @@ public enum AgentSchemaJSON {
             "name": described(secretName, "its name, as an environment variable is named: EXAMPLE_TOKEN"),
             "why": described(string, "what it is for, in a sentence a host may show"),
             "url": described(webPage, "where a person makes one"),
+        ],
+    ]
+
+    nonisolated(unsafe) static let word: [String: Any] = ["type": "string", "pattern": "^[a-z][a-z0-9-]*$"]
+
+    nonisolated(unsafe) static let effect: [String: Any] = described(
+        ["type": "string", "enum": AgentEffect.allCases.map(\.rawValue)],
+        "whether a call for an action changes anything: looks (nothing in the host's folder, nothing off the machine) or acts (may make and change things)")
+
+    nonisolated(unsafe) static let action: [String: Any] = [
+        "type": "object", "required": ["name", "effect"],
+        "properties": [
+            "name": described(word, "what a call names it by in its action field"),
+            "effect": ["$ref": "#/$defs/effect"],
+            "reads": described(["type": "array", "uniqueItems": true, "items": string], "the input fields it reads besides action; left out: every field"),
+            "required": described(["type": "array", "uniqueItems": true, "items": string], "the fields a call that names it must give"),
+            "knows": described(["type": "array", "uniqueItems": true, "items": word], "the references it knows, by name"),
+            "gives": described(["type": "array", "uniqueItems": true, "items": string], "the package's own answer keys every answer of it carries, never null"),
+            "mayGive": described(["type": "array", "uniqueItems": true, "items": string], "the package's own answer keys an answer of it may carry"),
+            "makes": described(["type": "array", "uniqueItems": true, "items": word], "the kinds among the package's makes its answer may name; left out: nothing"),
+            "defaultIn": described(["type": "array", "uniqueItems": true, "items": ["$ref": "#/$defs/phase"]],
+                                   "the phases in which a call that names no action does it"),
+        ],
+        "allOf": [["if": ["properties": ["effect": ["const": AgentEffect.looks.rawValue]]],
+                   "then": described(["properties": ["makes": ["maxItems": 0]]], "an action that looks makes nothing")]],
+    ]
+
+    nonisolated(unsafe) static let reference: [String: Any] = [
+        "type": "object", "required": ["name", "by", "from", "rows"],
+        "properties": [
+            "name": described(word, "the table's name"),
+            "by": described(word, "what a row is found by: name, address"),
+            "from": described(["type": "array", "minItems": 1, "uniqueItems": true, "items": string],
+                              "where a call's key is read: ask (the person's words) or input fields"),
+            "rows": ["type": "array", "items": ["type": "object", "required": ["key", "answers"],
+                     "properties": ["key": ["type": "string", "minLength": 1],
+                                    "answers": described(["type": "object"], "the part of an answer a knowing action gives for this key, held to output")]]],
         ],
     ]
 
@@ -130,6 +170,7 @@ public enum AgentSchemaJSON {
                                   "files among paths that follow a standard of their own"),
             "interactions": described(["type": "array", "items": ["$ref": "#/$defs/interaction"]],
                                       "what it asks a client to do with what it made; a client performs the interactions it has and ignores the rest"),
+            "action": described(word, "the action the call did, one of its package's actions; filled by the runner for a package of one action whose input takes none"),
         ],
     ]
 
@@ -158,7 +199,7 @@ public enum AgentSchemaJSON {
 
     static var definitions: [String: Any] {
         ["schema": schemaForm, "field": field, "entry": entryObject, "make": make, "need": need, "phase": phase, "secret": secret,
-         "refusal": refusal, "answer": answerObject, "interaction": interaction]
+         "refusal": refusal, "answer": answerObject, "interaction": interaction, "effect": effect, "action": action, "reference": reference]
     }
 
     /// One agent, described: what `--describe` prints and an installation keeps.

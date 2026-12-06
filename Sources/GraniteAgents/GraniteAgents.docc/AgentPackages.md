@@ -233,6 +233,41 @@ let answer = try await roster.package("plate")?.perform(json, host: AgentHost(
     directory: project.path, ask: request, model: AppModel(session), note: { line in agentMap.say(line) }))
 ```
 
+### Say what each action does
+
+A package that does more than one thing names each in its input's `action` field, a `CaseIterable` `String` enum,
+and declares them as ``AgentAction``s: whether each looks (changes nothing) or acts, the fields it reads and
+requires, the tables it knows, what it makes, the keys its answer gives always (`gives`) and sometimes (`mayGive`),
+and the phases in which a call that names no action does it. A table it carries in its code is an
+``AgentReference``: rows found by a key, each with the part of an answer it gives.
+
+```swift
+public static let themes = AgentReference(name: "themes", by: "name", from: [AgentReference.ask, "theme"],
+                                          rows: SlateTheme.allCases.map { AgentReference.Row($0.rawValue, answers: "deck", $0.look) })
+public static let references = [themes]
+public static let actions: [AgentAction] = SlateAction.allCases.map { action in
+    switch action {
+    case .outline: return .looks("outline", gives: ["outline"], defaultIn: [.sourcing, .strategizing])
+    case .deck: return .acts("deck", knows: ["themes"], gives: ["deck"], makes: ["deck"], defaultIn: [.craft])
+    case .export: return .acts("export", reads: ["path"], required: ["path"], gives: ["pages"], makes: ["pdf"])
+    }
+}
+```
+
+- Build them from the enum the run switches on and the tables it already reads, never as a copy beside them.
+- The answer says `action`, the one the call did. A package of one action and no `action` field need not: the
+  runner fills it.
+- The runner, and the app that runs it, hold each answer to its action (``AgentAnswerCheck/actionProblems(in:word:actions:output:named:phase:phases:directory:)``):
+  its own keys exactly what the action gives or may give, each typed as the Output's decoding reads it. A break is
+  refused as kind `answer`. A call that names an action and leaves out a field it requires is refused as kind
+  `input`, before anything runs.
+- No call is refused for its phase: a package that will not act in a quiet phase refuses the call itself.
+- An app shows the declaration in the package's own words: ``AgentActionStatement/line(_:)`` beside the tool, and
+  ``AgentActionStatement/said(_:named:)`` where the package is used.
+- A type in the Output that cannot be made from nothing (a colour that must parse) stops the schema's walk; conform
+  it to ``GraniteSchemaPlaceholder`` so the keys after it are typed too. ``GraniteSchema/stops(of:)`` names where a
+  walk ended.
+
 ### Say how to use it
 
 `summary` says what the agent does in a sentence. `guide` says how to use it well: what to ask it for, what to
@@ -255,6 +290,10 @@ The record works in the test binary too, so a test can find the package the way 
 ```swift
 func testTheRecordIsFound() throws {
     XCTAssertNotNil(GraniteRoster.discovered().package("marble"))
+}
+
+func testEachActionIsDeclaredAsItsRunDoesIt() {
+    XCTAssertEqual(AgentActionCheck.problems(of: SlateAgent.self), [])   // a package that declares actions
 }
 
 func testACallFilters() async throws {
@@ -311,6 +350,8 @@ The app makes it one of its worker kinds; what a worker is, past these words, is
   app's UI by name.
 - A token it needs is declared in `secrets`, read through `context.host.secret(_:)`, handed to its CLI on stdin or
   in a child's environment, and never said back.
+- What each action does is declared in `actions` (and the tables they know in `references`), built from the enum
+  the run switches on; its answer says `action`, and its test asserts ``AgentActionCheck/problems(of:)`` is empty.
 - `guide` says how to use it well, when there is more to say than `summary`.
 - The record is two lines, and a test finds it with ``GraniteRoster/discovered()``.
 - The app links the package from a target, imports it nowhere, and runs it by its word.

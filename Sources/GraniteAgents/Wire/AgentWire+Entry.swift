@@ -30,6 +30,12 @@ extension AgentWire {
         public var requires: [AgentRequirement]?
         /// The secrets it may ask its host for, by name; left out when it asks for none.
         public var secrets: [AgentSecret]?
+        /// What a call may ask it to do; left out when it declares none.
+        public var actions: [AgentAction]?
+        /// The tables its actions know; left out when it declares none.
+        public var references: [AgentReference]?
+        /// The keys its actions give, as its Output's decoding reads them; left out when it declares no actions.
+        public var output: GraniteSchema?
         // A worker spec's.
         public var toolNames: [String]?
         public var budget: WorkerBudget?
@@ -40,11 +46,12 @@ extension AgentWire {
                     fields: [String: String]? = nil, lanes: Int? = nil, guide: String? = nil, makes: [AgentMake]? = nil,
                     takes: [String]? = nil, keeps: String? = nil, needs: [AgentNeed]? = nil,
                     phases: [AgentPhase]? = nil, requires: [AgentRequirement]? = nil, secrets: [AgentSecret]? = nil,
+                    actions: [AgentAction]? = nil, references: [AgentReference]? = nil, output: GraniteSchema? = nil,
                     toolNames: [String]? = nil, budget: WorkerBudget? = nil, shell: Bool? = nil, reportRule: String? = nil) {
             self.kind = kind; self.word = word; self.summary = summary; self.module = module; self.type = type
             self.schema = schema; self.fields = fields; self.lanes = lanes; self.guide = guide; self.makes = makes
             self.takes = takes; self.keeps = keeps; self.needs = needs; self.phases = phases; self.requires = requires
-            self.secrets = secrets
+            self.secrets = secrets; self.actions = actions; self.references = references; self.output = output
             self.toolNames = toolNames; self.budget = budget; self.shell = shell; self.reportRule = reportRule
         }
 
@@ -58,7 +65,10 @@ extension AgentWire {
                           keeps: package.keeps, needs: package.needs.isEmpty ? nil : package.needs,
                           phases: package.phases == AgentPhase.unlisted ? nil : package.phases,
                           requires: package.requires.isEmpty ? nil : package.requires,
-                          secrets: package.secrets.isEmpty ? nil : package.secrets)
+                          secrets: package.secrets.isEmpty ? nil : package.secrets,
+                          actions: package.actions.isEmpty ? nil : package.actions,
+                          references: package.references.isEmpty ? nil : package.references,
+                          output: package.actions.isEmpty ? nil : package.output)
             case .worker(let worker):
                 self.init(kind: .worker, word: worker.word, summary: worker.summary, module: worker.module, type: worker.type,
                           toolNames: worker.toolNames, budget: worker.budget, shell: worker.shell, reportRule: worker.reportRule)
@@ -73,6 +83,7 @@ extension AgentWire {
                                                 fields: fields ?? [:], lanes: lanes, guide: guide ?? "", makes: makes ?? [],
                                                 takes: takes ?? [], keeps: keeps, needs: needs ?? [],
                                                 phases: phases ?? AgentPhase.unlisted, requires: requires ?? [], secrets: secrets ?? [],
+                                                actions: actions ?? [], references: references ?? [], output: output ?? .object([]),
                                                 perform: perform))
             case .worker:
                 return .worker(AnyWorkerSpec(word: word, summary: summary, module: module, type: type, toolNames: toolNames ?? [],
@@ -82,7 +93,7 @@ extension AgentWire {
 
         /// Every field an entry may say, in the order the standard lists them.
         public static let fieldNames = ["kind", "word", "summary", "module", "type", "schema", "fields", "lanes", "guide", "makes",
-                                        "takes", "keeps", "needs", "phases", "requires", "secrets", "toolNames", "budget", "shell",
-                                        "reportRule"]
+                                        "takes", "keeps", "needs", "phases", "requires", "secrets", "actions", "references", "output",
+                                        "toolNames", "budget", "shell", "reportRule"]
     }
 }

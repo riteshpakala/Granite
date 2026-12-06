@@ -15,6 +15,7 @@ struct SchemaKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtocol {
         decoder.add(.init(name: key.stringValue, required: required, source: source))
         guard required else { return nil }
         guard let value else {
+            decoder.stops.add(codingPath + [key])
             throw DecodingError.valueNotFound(type, .init(codingPath: codingPath + [key], debugDescription: "recorded, not made"))
         }
         return value

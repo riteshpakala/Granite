@@ -147,4 +147,16 @@ final class AgentInstallerTests: XCTestCase {
         try await Newer().finish(URL(fileURLWithPath: "/x/agent"), name: "x")
         XCTAssertEqual(said.all, ["N in /shelf/.N.new"], "the newer form says its line; the older form it does not write does nothing")
     }
+
+    func testAnEntryWhoseActionsBreakTheirDeclarationIsRefused() throws {
+        let slate = AgentWire.Entry(.package(AnyAgentPackage(SlatePackage.self)))
+        XCTAssertNoThrow(try AgentInstaller.declared([AgentWire.Entry(.package(AnyAgentPackage(EchoPackage.self))), slate]))
+        var broken = slate
+        broken.actions?[0].makes = ["deck"]
+        XCTAssertThrowsError(try AgentInstaller.declared([AgentWire.Entry(.package(AnyAgentPackage(EchoPackage.self))), broken])) { error in
+            XCTAssertEqual(error as? AgentInstallError,
+                           .declaration(word: "slate", problems: ["`outline` looks and makes `deck`: a call that changes nothing makes nothing"]))
+            XCTAssertEqual("\(error)", "`slate`'s actions break their declaration:\n- `outline` looks and makes `deck`: a call that changes nothing makes nothing")
+        }
+    }
 }

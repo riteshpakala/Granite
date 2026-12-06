@@ -11,6 +11,7 @@ struct SchemaSingleValueContainer: SingleValueDecodingContainer {
         let (value, source) = decoder.probe(type, at: nil)
         decoder.setSingle(source)
         guard let value else {
+            decoder.stops.add(codingPath)
             throw DecodingError.valueNotFound(type, .init(codingPath: codingPath, debugDescription: "recorded, not made"))
         }
         return value

@@ -228,4 +228,46 @@ final class AgentWireTests: XCTestCase {
         XCTAssertEqual(spec.word, "scout")
         XCTAssertNil(spec.opening(word: "scout", project: "p"), "a described worker opens as its host does")
     }
+
+    func testAnEntryWithActionsReadsBackAndOneWithoutReadsAsBefore() throws {
+        let slate = AgentWire.Entry(.package(AnyAgentPackage(SlatePackage.self)))
+        let read = try JSONDecoder().decode(AgentWire.Entry.self, from: try JSONEncoder().encode(slate))
+        XCTAssertEqual(read, slate)
+        guard case .package(let described) = read.rosterEntry(perform: { _, _ in Data() }) else { return XCTFail() }
+        XCTAssertEqual(described.actions, SlatePackage.actions, "what each action does crosses a description")
+        XCTAssertEqual(described.references, SlatePackage.references)
+        XCTAssertEqual(described.output, AnyAgentPackage(SlatePackage.self).output, "the keys it gives, typed, with no type to read them from")
+        XCTAssertEqual(AgentActionStatement.line(described), AgentActionStatement.line(AnyAgentPackage(SlatePackage.self)))
+
+        let before = try JSONDecoder().decode(AgentWire.Entry.self, from: Data(#"{"kind":"package","word":"echo","summary":"s","module":"M","type":"M.Echo"}"#.utf8))
+        XCTAssertNil(before.actions)
+        XCTAssertNil(before.references)
+        XCTAssertNil(before.output)
+        guard case .package(let old) = before.rosterEntry(perform: { _, _ in Data() }) else { return XCTFail() }
+        XCTAssertEqual(old.actions, [], "an entry from before them declares none")
+        XCTAssertEqual(old.references, [])
+        XCTAssertEqual(old.output, .object([]))
+        let echo = String(decoding: try JSONEncoder().encode(AgentWire.Entry(.package(AnyAgentPackage(EchoPackage.self)))), as: UTF8.self)
+        for key in ["\"actions\"", "\"references\"", "\"output\""] { XCTAssertFalse(echo.contains(key), "\(key) is left out when there are none") }
+    }
+
+    /// A described agent stands for a runner in any language: its host holds the answer to its actions at the same door.
+    func testTheHostHoldsADescribedAgentsAnswerToItsActions() async throws {
+        let entry = AgentWire.Entry(.package(AnyAgentPackage(SlatePackage.self)))
+        guard case .package(let breaking) = entry.rosterEntry(perform: { _, _ in Data(#"{"action":"deck","deck":{"font":"serif"}}"#.utf8) }),
+              case .package(let keeping) = entry.rosterEntry(perform: { _, _ in
+                  Data(#"{"action":"deck","deck":{"aspect":1.5,"font":"serif","palette":"tide","slides":10},"paths":[]}"#.utf8) })
+        else { return XCTFail() }
+        do {
+            _ = try await breaking.perform(Data(#"{"action":"deck"}"#.utf8), host: AgentHost(phase: .craft))
+            XCTFail("a breaking answer was passed on")
+        } catch AgentPackageError.refused(let word, let refusal, _) {
+            XCTAssertEqual(word, "slate")
+            XCTAssertEqual(refusal, AgentRefusal(.answer, ["`deck.palette` is missing, which slate gives", "`deck.slides` is missing, which slate gives",
+                                                           "`deck.aspect` is missing, which slate gives"]))
+        }
+        let kept = try await keeping.perform(Data(#"{"action":"deck"}"#.utf8), host: AgentHost(phase: .craft))
+        XCTAssertEqual(kept, Data(#"{"action":"deck","deck":{"aspect":1.5,"font":"serif","palette":"tide","slides":10},"paths":[]}"#.utf8),
+                       "a conforming answer passes byte for byte")
+    }
 }

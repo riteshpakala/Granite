@@ -30,6 +30,7 @@ struct SchemaUnkeyedContainer: UnkeyedDecodingContainer {
         if currentIndex == 0 { decoder.add(.init(name: "", required: true, source: source)) }
         currentIndex += 1
         guard let value else {
+            decoder.stops.add(codingPath + [key])
             throw DecodingError.valueNotFound(type, .init(codingPath: codingPath + [key], debugDescription: "recorded, not made"))
         }
         return value

@@ -136,6 +136,9 @@ echo '{"perform":{"word":"parrot","input":{"text":"hi"},"model":false}}' | agent
   trace says them by name alone.
 - A host that learns its environment late (a login shell's PATH) hands `AgentShelf.entries` a provider, asked at
   every process start.
+- A host holds a described agent's answer to its declared `actions` at the same door the runner does
+  (``AnyAgentPackage/perform(_:host:)``), so a runner in any language is held; an installer refuses an entry whose
+  actions break their declaration (``AgentActionCheck``) before it reaches a shelf.
 - A host checks the digest before every launch, and installs again rather than running a changed executable.
 - A host rebuilds to take what an agent's dependencies resolve to now, and says what moved from `dependencies`.
 

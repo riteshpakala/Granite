@@ -7,6 +7,8 @@
 //        is still required. An enum of `String` raw values that lists its cases is a choice of those
 //        values. A field whose type cannot be made from nothing still has its kind recorded, but a
 //        required one ends the walk: what comes after it in `init(from:)` is not read.
+//        A type that conforms to `GraniteSchemaPlaceholder` stands in where it cannot be made, so the walk
+//        goes on; `stops(of:)` names where one ended.
 
 import Foundation
 

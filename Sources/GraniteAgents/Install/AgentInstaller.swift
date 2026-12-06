@@ -130,6 +130,7 @@ public struct AgentInstaller: Sendable {
                 throw AgentInstallError.clash(word: word, installed: other.source.description)
             }
         }
+        try Self.declared(entries)
 
         // 6. Stage, finish and install, whole or not at all: whatever fails, the staged folder goes with it, and a
         //    finisher runs before the installation it replaces is touched.
@@ -197,6 +198,14 @@ public struct AgentInstaller: Sendable {
     }
 
     // MARK: Pieces
+
+    /// Refuses the first entry whose actions break their declaration (`AgentActionCheck`), so none reaches a shelf.
+    static func declared(_ entries: [AgentWire.Entry]) throws {
+        for entry in entries {
+            let problems = AgentActionCheck.problems(entry)
+            if !problems.isEmpty { throw AgentInstallError.declaration(word: entry.word, problems: problems) }
+        }
+    }
 
     static let runnerMain = """
     // A runner, written by Granite's AgentInstaller: the package is linked and imported nowhere.

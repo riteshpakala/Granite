@@ -36,8 +36,9 @@ import Foundation
 /// ```
 ///
 /// PIN: an `Input` field named `directory` (a `String?`) is the host's: an app fills it with the folder it
-/// works in and does not show it to a model. An `Output` that wrote files says where in `path` or `paths`; one
-/// that conforms to `AgentAnswer` answers `granite-answer/1`, checked and stamped before it leaves the process.
+/// works in and does not show it to a model. An `Input` field named `action` is the agent's own: a choice whose values
+/// are its actions (`actions`). An `Output` that wrote files says where in `path` or `paths`; one that conforms to
+/// `AgentAnswer` answers `granite-answer/1`, checked and stamped before it leaves the process.
 /// PIN: what else the app offers — the person's ask, the files they attached (when `takes` covers them), a folder of
 /// the agent's own (when it `keeps` something), a note it shows, the model it has loaded, the agents it `needs`, the
 /// phase of its work the call is made in (among the `phases` the agent lists), the secrets it holds for the agent
@@ -92,6 +93,14 @@ public protocol GraniteAgentPackage: Sendable {
     /// the person enters, and hands a call the ones it holds through `context.host.secret(_:)`, never in its input. An
     /// answer asks for a missing one with `AgentInteraction.secret`. Default: none.
     static var secrets: [AgentSecret] { get }
+    /// What a call may ask it to do (`AgentAction`): each with whether it changes anything, the fields it reads and
+    /// requires, the tables it knows, what it makes, the keys its answer gives, and the phases in which a call that names
+    /// none does it. A host shows them to its model, and the runner and the host hold each answer to its action. An agent
+    /// whose input takes several actions names them in an `action` field. Default: none, and it answers as before.
+    static var actions: [AgentAction] { get }
+    /// The tables its actions know, as data (`AgentReference`): rows found by a key, each with the part of an answer it
+    /// gives. Default: none.
+    static var references: [AgentReference] { get }
 
     /// Makes what every run computes with. Called once, on the first call.
     static func compute() async throws -> Compute
@@ -114,6 +123,8 @@ extension GraniteAgentPackage {
     public static var phases: [AgentPhase] { AgentPhase.unlisted }
     public static var requires: [AgentRequirement] { [] }
     public static var secrets: [AgentSecret] { [] }
+    public static var actions: [AgentAction] { [] }
+    public static var references: [AgentReference] { [] }
 }
 
 extension GraniteAgentPackage where Compute == Void {

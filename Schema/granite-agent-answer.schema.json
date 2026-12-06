@@ -1,8 +1,107 @@
 {
   "$defs" : {
+    "action" : {
+      "allOf" : [
+        {
+          "if" : {
+            "properties" : {
+              "effect" : {
+                "const" : "looks"
+              }
+            }
+          },
+          "then" : {
+            "description" : "an action that looks makes nothing",
+            "properties" : {
+              "makes" : {
+                "maxItems" : 0
+              }
+            }
+          }
+        }
+      ],
+      "properties" : {
+        "defaultIn" : {
+          "description" : "the phases in which a call that names no action does it",
+          "items" : {
+            "$ref" : "#/$defs/phase"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "effect" : {
+          "$ref" : "#/$defs/effect"
+        },
+        "gives" : {
+          "description" : "the package's own answer keys every answer of it carries, never null",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "knows" : {
+          "description" : "the references it knows, by name",
+          "items" : {
+            "pattern" : "^[a-z][a-z0-9-]*$",
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "makes" : {
+          "description" : "the kinds among the package's makes its answer may name; left out: nothing",
+          "items" : {
+            "pattern" : "^[a-z][a-z0-9-]*$",
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "mayGive" : {
+          "description" : "the package's own answer keys an answer of it may carry",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "name" : {
+          "description" : "what a call names it by in its action field",
+          "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
+        "reads" : {
+          "description" : "the input fields it reads besides action; left out: every field",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "required" : {
+          "description" : "the fields a call that names it must give",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array",
+          "uniqueItems" : true
+        }
+      },
+      "required" : [
+        "name",
+        "effect"
+      ],
+      "type" : "object"
+    },
     "answer" : {
       "description" : "the reserved keys of a package call's answer; every other key is the package's own",
       "properties" : {
+        "action" : {
+          "description" : "the action the call did, one of its package's actions; filled by the runner for a package of one action whose input takes none",
+          "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
         "agent" : {
           "properties" : {
             "word" : {
@@ -141,8 +240,23 @@
       ],
       "type" : "object"
     },
+    "effect" : {
+      "description" : "whether a call for an action changes anything: looks (nothing in the host's folder, nothing off the machine) or acts (may make and change things)",
+      "enum" : [
+        "looks",
+        "acts"
+      ],
+      "type" : "string"
+    },
     "entry" : {
       "properties" : {
+        "actions" : {
+          "description" : "what a call may ask it to do; left out when it declares none",
+          "items" : {
+            "$ref" : "#/$defs/action"
+          },
+          "type" : "array"
+        },
         "budget" : {
           "enum" : [
             "reading",
@@ -195,6 +309,10 @@
           },
           "type" : "array"
         },
+        "output" : {
+          "$ref" : "#/$defs/schema",
+          "description" : "the keys its actions give, as its Output's decoding reads them; left out with actions"
+        },
         "phases" : {
           "description" : "the phases of a host's work in which its model may call it on its own choice; left out: craft and test; empty: only on a person's word",
           "items" : {
@@ -202,6 +320,13 @@
           },
           "type" : "array",
           "uniqueItems" : true
+        },
+        "references" : {
+          "description" : "the tables its actions know, as data",
+          "items" : {
+            "$ref" : "#/$defs/reference"
+          },
+          "type" : "array"
         },
         "reportRule" : {
           "type" : "string"
@@ -446,6 +571,56 @@
         "test"
       ],
       "type" : "string"
+    },
+    "reference" : {
+      "properties" : {
+        "by" : {
+          "description" : "what a row is found by: name, address",
+          "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
+        "from" : {
+          "description" : "where a call's key is read: ask (the person's words) or input fields",
+          "items" : {
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "name" : {
+          "description" : "the table's name",
+          "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
+        "rows" : {
+          "items" : {
+            "properties" : {
+              "answers" : {
+                "description" : "the part of an answer a knowing action gives for this key, held to output",
+                "type" : "object"
+              },
+              "key" : {
+                "minLength" : 1,
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "key",
+              "answers"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "name",
+        "by",
+        "from",
+        "rows"
+      ],
+      "type" : "object"
     },
     "refusal" : {
       "properties" : {

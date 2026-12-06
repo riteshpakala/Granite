@@ -71,7 +71,7 @@ public struct Marble: GraniteAgentPackage {
 
 - It must declare `word`, `summary`, `Input` and `Output` (both `Codable`), and `run`.
 - It may declare `fields`, `guide`, `lanes` (2 when left out), `makes`, `takes`, `keeps`, `needs`, `phases`,
-  `requires` and `secrets` (§3), and `compute()`.
+  `requires`, `secrets`, `actions` and `references` (§3), and `compute()`.
 - Its `Output` should conform to `AgentAnswer` (§4.2): an output that does is checked and stamped before it
   leaves the process. One that does not answers as it always did, until the requirement lands (§11).
 - `output(from:)` reads the answer off the run's events. When the output is the event type, it is the last event.
@@ -179,6 +179,67 @@ static let secrets = [token]
 
 It says what an agent may be handed that no input carries, and no answer says back.
 
+- `actions` lists what a call may ask the agent to do, each an `AgentAction`. A call names one in the input's
+  `action` field; a call that leaves the field out does what its phase's default is. An agent that declares none
+  answers as it always did, and its entry, answer, check and line are unchanged.
+
+  | Field | What it holds | Left out |
+  | --- | --- | --- |
+  | `name` | what a call names it by in its `action` field: one lowercase word, unique among the agent's | never |
+  | `effect` | `looks` (changes nothing: no file in the host's folder, nothing off the machine) or `acts` (may make and change things) | never |
+  | `reads` | the input fields it reads besides `action`; `[]` reads no field | it reads every field |
+  | `required` | the fields a call that names it must give, among those it reads | it requires none |
+  | `knows` | the tables it knows, by name, among the agent's `references` | it knows none |
+  | `gives` | the agent's own answer keys every answer of it carries, never null | it gives none always |
+  | `mayGive` | the agent's own answer keys an answer of it may carry | it gives none sometimes |
+  | `makes` | the kinds, among the agent's `makes`, its answer's `made` and `expected` may name | it makes nothing |
+  | `defaultIn` | the phases in which a call that names no action does it | it is no phase's default |
+
+  - An action that looks makes nothing, and is available in every phase the agent lists. One that acts is available
+    in `craft` and `test`, and is never the default of a phase that changes nothing.
+  - Build them from the enum the run switches on and the tables it already reads, never as a copy beside them: the
+    runner holds every answer to its action, so a declaration that drifts from the run is refused in the agent's own
+    tests.
+- `references` lists the tables its actions know, as data, each an `AgentReference`: rows found by a key, each with
+  the part of an answer a knowing action gives for that key.
+
+  | Field | What it holds |
+  | --- | --- |
+  | `name` | the table's name, one lowercase word: `themes` |
+  | `by` | what a row is found by, one lowercase word: `name`, `address` |
+  | `from` | where a call's key is read, in reading order: `ask` (the person's words, §6) and/or input fields; at least one |
+  | `rows` | each a `Row`: its `key`, and `answers`, the part of an answer a knowing action gives for it (`{"deck": {"font": "serif"}}`) |
+
+  - A row's `answers` is held to `output` in part: no field is demanded, and none the Output does not carry is
+    allowed. Every action that knows the table gives its top keys.
+  - A table read from a choice field has one row per choice.
+  - A row is a fact a call stands on, not a promise an answer is held to: a call's own fields win over the ask.
+
+A made-up deck agent, `slate`:
+
+```swift
+static let themes = AgentReference(name: "themes", by: "name", from: [AgentReference.ask, "theme"],
+                                   rows: SlateTheme.allCases.map { AgentReference.Row($0.rawValue, answers: "deck", $0.look) })
+static let references = [themes]
+static let actions: [AgentAction] = [
+    .looks("outline", gives: ["outline"], defaultIn: [.sourcing, .strategizing]),
+    .acts("deck", knows: ["themes"], gives: ["deck"], makes: ["deck"], defaultIn: [.craft]),
+    .acts("export", reads: ["path"], required: ["path"], gives: ["pages"], makes: ["pdf"]),
+]
+```
+
+The line a host shows its model, read off the entry alone (`AgentActionStatement.line`):
+
+```
+Actions, by `action` (left out, the phase's default): outline (looks; default in sourcing, strategizing; gives outline); deck (acts; default in craft; gives deck); export(path) (acts; gives pages). Knows themes by name, read from the ask or `theme`, setting deck font, palette: harbor, ledger.
+```
+
+Where the agent is used, a host says the whole declaration (`AgentActionStatement.said`): each action's effect,
+defaults, what it reads, requires, knows, makes and gives, and each row's values.
+
+They say what passes inside a call: what each action reads and knows, and the keys its answer gives back, so a host
+can show them as facts and hold each answer to them.
+
 ## 4. Input and output
 
 ### 4.1 Input
@@ -188,6 +249,8 @@ It says what an agent may be handed that no input carries, and no answer says ba
     default value in a synthesized `init(from:)` still decodes as required.
   - A `String` enum that is `CaseIterable` is a choice of its cases.
   - A field named `directory` is the host's (§6). A host must fill it, and must not show it to a model.
+  - A field named `action` is the agent's own: a choice whose values are its actions (§3), left out when the phase
+    chooses. A field an action `requires` must be given when a call names it.
 - `compute()` is made once per process, on the first call; a process that never calls makes none.
 - `lanes` caps how many calls of the agent run at once.
 
@@ -223,6 +286,7 @@ host passes on without reading.
 | `problems` | the package | what it could only do in part (a fallback, a model that said nothing): `kind`, `text`; not a refusal |
 | `payloads` | the package | files among `paths` that follow a standard of their own: `path`, and `schema`, the id the file's own `schema` key says (`craft-timeseries/1`) |
 | `interactions` | the package | what it asks a client to do (§4.3): `kind` (`preview`, `signin`, `secret`), what it is about (`paths`, the files, lead first, each one of `paths`; `url` and `code`; `name`, `why` and `keep`), `title`; a client performs the interactions it has and ignores the rest |
+| `action` | the package (the runner, for one action and no `action` field) | the action the call did, one of its package's `actions` (§3); held only when it declares some |
 
 A runner checks every conforming answer before it is sent (`AgentAnswerCheck`), and refuses it as kind `answer`
 (§4.4) when:
@@ -240,6 +304,27 @@ A runner checks every conforming answer before it is sent (`AgentAnswerCheck`), 
 
 Paths are compared as files: each read against `directory` when relative and standardized. The key a host reads
 for measure is `made` against `expected`: what the agent was told, and what it made of it.
+
+For an agent that declares `actions` (§3), the runner and its host both hold each answer to the action it says it did
+(`AgentAnswerCheck.actionProblems`), and refuse it as kind `answer` when:
+
+- `action` is missing or not a string, or is not one of its actions;
+- the call named an action, and the answer says another;
+- the call named none, in a phase it lists where some actions are the default, and the answer says one that is not;
+- the action acts, and the call was made in a phase it lists that changes nothing;
+- a key the action `gives` is missing or null;
+- an own key (one not reserved) is one the action neither gives nor may give;
+- a given value is not what its Output's decoding reads (`output`, §7): a string, an integer (a number admits one), a
+  boolean, one of a choice's values, a list, an object with its required fields;
+- the action looks, and `paths` names a file in the host's folder, or a `made` item was `written`, `rewritten` or
+  `removed` (a missing `state` is `written`);
+- a `made` or `expected` kind is not one the action `makes`.
+
+The top is closed and the levels below are open: an answer's own keys are exactly what its action gives or may give,
+and below the top a key the schema does not name passes, so a field the decoding did not reveal is untyped, never
+refused. A package of one action whose input takes no `action` need not say it: the runner fills it, the one change
+to the answer's bytes. Not held: fields a call gave that its action does not read, an answer against a reference's
+row, what a call did off the machine, and the `action` key of an agent that declares no actions.
 
 ### 4.3 Interactions
 
@@ -283,7 +368,7 @@ fix in it. A package throws one, or an error of its own type that is `AgentRefus
 
 | Kind | When |
 | --- | --- |
-| `input` | the call's JSON does not read as the input |
+| `input` | the call's JSON does not read as the input, or a call names an action and leaves out a field it requires |
 | `call` | the call cannot be honoured as written: the fix is the caller's |
 | `build` | a build the call needs failed |
 | `device` | a device or simulator the call needs failed |
@@ -313,6 +398,12 @@ included:
 A scalar is a word: `string`, `integer`, `number`, `boolean` or `any`. Anything else is exactly one key:
 `choice` (the values), `array` (the element's schema) or `object` (the fields, in order). A host shows a model
 JSON Schema instead, from `jsonSchema(notes:hiding:)`, which is not this form and does not read back.
+
+A schema is read by decoding the type once from nothing. A required value whose type cannot be made from nothing (a
+colour that must parse) ends the walk there, and what comes after it is not read. A type that conforms to
+`GraniteSchemaPlaceholder` names a value to stand in, so the walk goes on past it; the stand-in is made only for the
+walk. `GraniteSchema.stops(of:)` names where a walk ended, as paths (`spec.accent`, `plan.blocks[].title`), so an
+agent whose answer keys are read only in part can see which type to give a stand-in.
 
 ## 6. What a host offers
 
@@ -379,6 +470,10 @@ holds them.
   ask for, without running the agent.
 - `phases` is left out by an agent that lists none (craft and test), `requires` by one that requires nothing, and
   `secrets` by one that asks for none.
+- A package's entry adds `actions`, `references` and `output` (§3), each left out when there are none. `output` is
+  the Output's schema (§5) cut to the keys some action gives or may give, in decoding order, so a host holds an
+  answer without the type. `references` is sent even with no actions, so an installer can say a table is known by
+  none.
 - A worker's entry adds `toolNames`, `budget`, `shell` and `reportRule`. A worker described by an entry opens
   its prompt as its host's workers do.
 
@@ -486,7 +581,7 @@ A host installs a package as a runner on its shelf:
    every install. `dependencies` records what they resolved to: each pin of the runner's `Package.resolved`, a
    remote package by identity, at its commit. A folder dependency is not pinned, so it is not recorded.
 5. **Describe and check.** `agent --describe` gives its entries. A runner with none, or with a word another
-   installation carries, is refused.
+   installation carries, or with an entry whose actions break their declaration (`AgentActionCheck`), is refused.
 6. **Finish and install.** A host may finish the staged build first: strip or sign `agent`, or put beside it
    what it needs at run time. Then `agent`, every resource bundle and whatever was put beside it go into
    `<shelf>/<Name>/` with `installation.json`, whole or not at all. Only `agent` is hashed, and a build that
@@ -515,13 +610,13 @@ A host installs a package as a runner on its shelf:
 - **The version.** `granite-agent/<major>` names the wire, the entry and the installation together.
 - **A minor change** adds an optional field. A reader must ignore fields it does not know, so it stays
   `granite-agent/1`. `makes`, `hello.answer`, `refused`, the answer's reserved keys, `takes`, `keeps`,
-  `needs`, `phases`, `requires`, `secrets`, `perform`'s `attachments`, `support`, `agents`, `phase` and `secrets`,
-  and the installation's `dependencies` came so. The
+  `needs`, `phases`, `requires`, `secrets`, `actions`, `references`, `output`, `perform`'s `attachments`, `support`,
+  `agents`, `phase` and `secrets`, and the installation's `dependencies` came so. The
   `agent` and `called` messages came in place too, while Granite is unreleased: a runner sends `agent` only
   when its host's `perform` offered `agents`, so a host from before them is never sent one.
 - **The answer.** `granite-answer/<major>` names the answer (§4.2) apart from the wire: a new reserved key is
   minor, and so is a new interaction kind (§4.3); `interactions` came so, then `signin` and `secret` with their
-  optional fields, and the answer stayed `granite-answer/1`. Conforming is opt-in until every agent of a shelf conforms; then `Output: AgentAnswer` is required,
+  optional fields, then the reserved `action`, and the answer stayed `granite-answer/1`. Conforming is opt-in until every agent of a shelf conforms; then `Output: AgentAnswer` is required,
   in a release of its own, so no install of an older agent stops building in between.
 - **A breaking change** takes the next major. A host must refuse a runner whose `hello` names a major it does
   not speak, with a sentence.
@@ -553,6 +648,10 @@ A host installs a package as a runner on its shelf:
 - [ ] An agent that needs a token declares it in `secrets`, reads it through `context.host.secret(_:)`, and
       passes it to its CLI on stdin or in a child's environment, never an argument; without one it answers a
       `secret` interaction, and a sign-in its CLI started and waits on is a `signin`. It never says a value back.
+- [ ] An agent that does more than one thing declares its `actions` from the enum its run switches on (each looks
+      or acts, its defaults, what it reads, requires, makes and gives) and the tables they know as `references`;
+      its answer says `action`; its test asserts `AgentActionCheck.problems(of:)` is empty and holds each action's
+      answer with `AgentAnswerCheck.actionProblems`.
 - [ ] `guide` says how to use it well when `summary` cannot.
 - [ ] Each agent has its two-line record, and a test finds it with `GraniteRoster.discovered()`.
 - [ ] Nothing prints for a host to read: notes go through `context.host.note`.
@@ -568,6 +667,9 @@ A host installs a package as a runner on its shelf:
       answers `called` by id, and refuses an undeclared word and a cycle.
 - [ ] It offers an agent to its model only in the `phases` the agent lists and while what it `requires` holds,
       shows the model the list as the agent's own statement, and hands every call its phase (`perform.phase`).
+- [ ] It shows an agent's actions in the agent's own words (`AgentActionStatement.line`), says the whole
+      declaration where the agent is used (`said`), and lets a call with no field reach an agent whose actions
+      declare a default.
 - [ ] It reaps each process, and reports what it took, its asks counted.
 - [ ] It reads a refusal by its kind, and a fault as a fault.
 - [ ] It performs the interactions it has a compatible way to perform, and ignores the rest, a kind it does not

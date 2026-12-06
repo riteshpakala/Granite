@@ -33,6 +33,12 @@ final class AgentSchemaGoldenTests: XCTestCase {
         for name in AgentSchemaJSON.files.keys { XCTAssertTrue(standard.contains(name), "the standard does not point to \(name)") }
     }
 
+    func testTheStandardNamesEveryReservedKey() throws {
+        let standard = try String(contentsOf: Self.folder.appendingPathComponent("GraniteAgent.md"), encoding: .utf8)
+        for key in AgentAnswerStandard.reserved { XCTAssertTrue(standard.contains("`\(key)`"), "the standard does not name the reserved key `\(key)`") }
+        for field in ["actions", "references", "output"] { XCTAssertTrue(AgentWire.Entry.fieldNames.contains(field)) }
+    }
+
     func testTheExamplesInTheStandardReadAsTheCodeWritesThem() throws {
         let schema = #"{"object": [{"name": "path", "required": true, "schema": "string"}, {"name": "filter", "required": false, "schema": {"choice": ["sepia"]}}, {"name": "sizes", "required": false, "schema": {"array": "integer"}}, {"name": "extra", "required": false, "schema": "any"}]}"#
         XCTAssertEqual(try JSONDecoder().decode(GraniteSchema.self, from: Data(schema.utf8)),

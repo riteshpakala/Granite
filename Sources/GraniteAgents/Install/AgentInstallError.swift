@@ -11,6 +11,8 @@ public enum AgentInstallError: Error, Equatable, CustomStringConvertible {
     case build(name: String, log: String, path: String)
     case noAgent(name: String)
     case clash(word: String, installed: String)
+    /// An entry whose actions break their declaration (`AgentActionCheck`), one sentence each.
+    case declaration(word: String, problems: [String])
     case notInstalled(String)
 
     public var description: String {
@@ -23,6 +25,8 @@ public enum AgentInstallError: Error, Equatable, CustomStringConvertible {
         case .build(let name, let log, let path): return "\(name) did not build (the whole log is at \(path)):\n\(log)"
         case .noAgent(let name): return "\(name) holds no agent: no GraniteAgentPackage or GraniteWorkerSpec record"
         case .clash(let word, let installed): return "an agent called `\(word)` is already installed, from \(installed)"
+        case .declaration(let word, let problems):
+            return "`\(word)`'s actions break their declaration:\n" + problems.map { "- " + $0 }.joined(separator: "\n")
         case .notInstalled(let name): return "no agent installed here is called \(name)"
         }
     }

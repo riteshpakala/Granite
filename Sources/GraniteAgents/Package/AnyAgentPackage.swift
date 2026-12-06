@@ -6,6 +6,8 @@ import Foundation
 public struct AnyAgentPackage: Sendable {
     /// The `Input` field a host fills with the folder it works in, and does not show a model.
     public static let directoryField = "directory"
+    /// The `Input` field a call names its action in: the agent's own, a choice of its actions.
+    public static let actionField = "action"
 
     public let word: String
     public let summary: String
@@ -39,6 +41,13 @@ public struct AnyAgentPackage: Sendable {
     public let requires: [AgentRequirement]
     /// The secrets it may ask its host for, by name (`GraniteAgentPackage.secrets`): a call is handed only these.
     public let secrets: [AgentSecret]
+    /// What a call may ask it to do (`GraniteAgentPackage.actions`).
+    public let actions: [AgentAction]
+    /// The tables its actions know (`GraniteAgentPackage.references`).
+    public let references: [AgentReference]
+    /// The keys its actions give, as its Output's decoding reads them: the Output's schema cut to the keys some action
+    /// gives or may give, in decoding order; `.object([])` when it declares no actions.
+    public let output: GraniteSchema
     private let call: @Sendable (Data, AgentHost) async throws -> Data
 
     public init<P: GraniteAgentPackage>(_ package: P.Type) {
@@ -57,6 +66,9 @@ public struct AnyAgentPackage: Sendable {
         phases = AgentPhase.ordered(P.phases)
         requires = P.requires
         secrets = P.secrets
+        actions = P.actions
+        references = P.references
+        output = Self.output(of: P.Output.self, actions: P.actions)
         call = { data, host in try await Self.perform(P.self, data, host: host) }
     }
 
@@ -65,7 +77,8 @@ public struct AnyAgentPackage: Sendable {
     public init(word: String, summary: String, module: String, type: String, schema: GraniteSchema, fields: [String: String],
                 lanes: Int?, guide: String, makes: [AgentMake] = [], takes: [String] = [], keeps: String? = nil,
                 needs: [AgentNeed] = [], phases: [AgentPhase] = AgentPhase.unlisted, requires: [AgentRequirement] = [],
-                secrets: [AgentSecret] = [], perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
+                secrets: [AgentSecret] = [], actions: [AgentAction] = [], references: [AgentReference] = [],
+                output: GraniteSchema = .object([]), perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
         self.word = word
         self.summary = summary
         self.module = module
@@ -81,6 +94,9 @@ public struct AnyAgentPackage: Sendable {
         self.phases = AgentPhase.ordered(phases)
         self.requires = requires
         self.secrets = secrets
+        self.actions = actions
+        self.references = references
+        self.output = output
         call = perform
     }
 
@@ -95,7 +111,17 @@ public struct AnyAgentPackage: Sendable {
     ///
     /// PIN: the run is handed only the secrets its package declares, and what it answers, says or fails with has their
     /// values withheld, here where every call passes, linked or in a process of its own.
+    /// PIN: HELD AT THE ONE DOOR (2026-12-06). Every call passes here: in a runner's process (where the package is
+    /// linked) and in its host (where it is described). So the same check holds a Swift runner twice, at no cost, and
+    /// holds a runner in another language once. An agent that declares no actions passes as it did.
     public func perform(_ input: Data, host: AgentHost = .none) async throws -> Data {
+        guard !actions.isEmpty else { return try await performed(input, host: host) }
+        try requireActionFields(input)
+        return try heldToActions(try await performed(input, host: host), input: input, host: host)
+    }
+
+    /// The call itself: the secrets narrowed and withheld around the run, linked or in a process of its own.
+    private func performed(_ input: Data, host: AgentHost) async throws -> Data {
         let offered = host.holding(only: secrets.map(\.name))
         let held = offered.held
         guard !held.isEmpty else { return try await call(input, offered) }

@@ -67,6 +67,11 @@ its own, one call each: <doc:RemoteAgents>. The standard both follow is `Schema/
 - ``AgentPackageError``
 - ``AgentMake``
 - ``AgentSecret``
+- ``AgentAction``
+- ``AgentEffect``
+- ``AgentReference``
+- ``AgentActionCheck``
+- ``AgentActionStatement``
 
 ### What a call answers
 
@@ -81,6 +86,7 @@ its own, one call each: <doc:RemoteAgents>. The standard both follow is `Schema/
 - ``AgentRefusal``
 - ``AgentRefusing``
 - ``GraniteSchema``
+- ``GraniteSchemaPlaceholder``
 
 ### Running a package out of process
 

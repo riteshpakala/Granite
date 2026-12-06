@@ -31,14 +31,17 @@ final class SchemaDecoder: Decoder {
 
     let codingPath: [CodingKey]
     let userInfo: [CodingUserInfoKey: Any] = [:]
+    /// Where the walk ended, shared by every recorder of one walk.
+    let stops: SchemaStops
     private let depth: Int
     private var shape = Shape.unread
     private var reads: [Read] = []
     private var single: Source = .schema(.any)
 
-    init(codingPath: [CodingKey] = [], depth: Int = 0) {
+    init(codingPath: [CodingKey] = [], depth: Int = 0, stops: SchemaStops = SchemaStops()) {
         self.codingPath = codingPath
         self.depth = depth
+        self.stops = stops
     }
 
     /// What the decoding asked for, as far as it went.
@@ -75,18 +78,20 @@ final class SchemaDecoder: Decoder {
 
     /// A recorder for what is read under `key`, one level down.
     func child(at key: CodingKey?) -> SchemaDecoder {
-        SchemaDecoder(codingPath: codingPath + (key.map { [$0] } ?? []), depth: depth + 1)
+        SchemaDecoder(codingPath: codingPath + (key.map { [$0] } ?? []), depth: depth + 1, stops: stops)
     }
 
     /// A value of `T` made from nothing, and where its schema comes from: a primitive's zero, an enum's
     /// first case, or what `T`'s own decoding made of a child recorder. The value is nil when `T` cannot be
-    /// made from nothing; its schema is still what was read.
+    /// made from nothing and names no stand-in (`GraniteSchemaPlaceholder`); its schema is still what was read.
     func probe<T: Decodable>(_ type: T.Type, at key: CodingKey?) -> (value: T?, source: Source) {
         if let (value, schema) = Self.primitive(type) { return (value as? T, .schema(schema)) }
         if let (first, values) = Self.choice(type) { return (first as? T, .schema(.choice(values))) }
         guard depth < Self.maxDepth else { return (nil, .schema(.any)) }
         let recorder = child(at: key)
-        return (try? T(from: recorder), .nested(recorder))
+        let made = try? T(from: recorder)
+        // A type that cannot be made from nothing but names a stand-in keeps the walk going past it.
+        return (made ?? ((T.self as? any GraniteSchemaPlaceholder.Type)?.placeholder as? T), .nested(recorder))
     }
 
     private static func primitive<T>(_ type: T.Type) -> (Any, GraniteSchema)? {
