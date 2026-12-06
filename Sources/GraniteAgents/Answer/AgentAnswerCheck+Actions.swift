@@ -5,6 +5,9 @@
 //  PIN:  TOP CLOSED, BELOW OPEN (2026-12-06). An answer's own keys are exactly what its action gives or may give, each
 //        typed as its Output's decoding reads it. Below the top, a key the schema does not name passes: a dictionary
 //        probes as `{}`, and a walk that stopped names only part of an object. A missed field is untyped, never refused.
+//  PIN:  NULL IS ABSENT, IN EVERY RULE (2026-12-06). A runner in another language, or an Output with its own `encode`,
+//        writes a nil optional as null: an own key whose value is null is no key, so another action's key, null,
+//        passes.
 //  PIN:  NOT HELD: the fields a call gave that its action does not read; an answer against a reference's row (a call's
 //        own fields win over the ask); what a call did off the machine (as for a quiet phase); and the `action` key of an
 //        agent that declares no actions.
@@ -45,7 +48,7 @@ extension AgentAnswerCheck {
             problems.append("`\(said)` gives `\(key)`, and the answer carries none")
         }
         let given = action.gives + action.mayGive
-        for key in answer.keys.sorted() where !AgentAnswerStandard.reserved.contains(key) && !given.contains(key) {
+        for key in answer.keys.sorted() where answer[key] != .null && !AgentAnswerStandard.reserved.contains(key) && !given.contains(key) {
             problems.append("`\(key)` is not a key `\(said)` gives: it gives " + (given.isEmpty ? "no key of its own" : listed(given)))
         }
         for key in given {

@@ -4,9 +4,9 @@ import XCTest
 
 /// Declared actions, as rows: an agent that declares none answers as it did; an entry carries actions, tables and the
 /// keys they give; each way an answer breaks its action is refused as `answer` with its sentence, by the runner and by
-/// the host; a package of one action is filled with it; a call that leaves out a required field is refused as `input`
-/// before it runs; an acting call in a quiet phase still reaches the agent; a bare call is held to its phase's default;
-/// and each given value is held to its Output's schema.
+/// the host, and a null counts as absent; a package of one action is filled with it; a call that leaves out a required
+/// field is refused as `input` before it runs; an acting call in a quiet phase still reaches the agent; a bare call is
+/// held to its phase's default; and each given value is held to its Output's schema.
 final class AgentActionTests: XCTestCase {
     private var folder: URL!
 
@@ -151,6 +151,12 @@ final class AgentActionTests: XCTestCase {
         let pulled = await refusal { try await self.described(#"{"action": "pull"}"#, quiet).perform(Data("{}".utf8), host: AgentHost(phase: .test)) }
         XCTAssertEqual(pulled?.refusal.reasons, ["`action` is `pull`, and a call that names no action, made in `test`, does `ping`, `peek` or `poke`"])
 
+        // A null counts as absent: another action's key, null as a runner in another language or a hand-written
+        // `encode` writes a nil optional, passes byte for byte.
+        let nulled = #"{"action": "deck", \#(deck), "verdict": null, "paths": []}"#
+        let passedNull = try await described(nulled).perform(Data(#"{"action": "deck"}"#.utf8), host: AgentHost(directory: folder.path, phase: .craft))
+        XCTAssertEqual(passedNull, Data(nulled.utf8), "a null own key of another action is no key")
+
         let notAnObject = await refusal { try await self.described("[1]").perform(Data("{}".utf8)) }
         XCTAssertEqual(notAnObject?.refusal, AgentRefusal(.answer, "slate answered something that is not an object"))
 
@@ -180,6 +186,11 @@ final class AgentActionTests: XCTestCase {
         guard case .object(var expected)? = AgentJSON(data: Data(unsaid.utf8)) else { return XCTFail() }
         expected["action"] = .string("tint")
         XCTAssertEqual(filled, AgentJSON.object(expected).data(), "the fill is the one change")
+
+        let nulled = #"{"action": null, "height": 3, "paths": [], "width": 4}"#
+        let filledNull = try await described(nulled, AnyAgentPackage(TintPackage.self)).perform(Data("{}".utf8))
+        guard case .object(let filledAnswer)? = AgentJSON(data: filledNull) else { return XCTFail() }
+        XCTAssertEqual(filledAnswer["action"], .string("tint"), "a null `action` says none, and is filled")
 
         let said = #"{"action": "tint",  "height": 3, "paths": [], "width": 4}"#
         let passed = try await described(said, AnyAgentPackage(TintPackage.self)).perform(Data("{}".utf8))

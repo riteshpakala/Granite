@@ -313,7 +313,7 @@ For an agent that declares `actions` (§3), the runner and its host both hold ea
 - the call named none, in a phase it lists where some actions are the default, and the answer says one that is not;
 - the action acts, and the call was made in a phase it lists that changes nothing;
 - a key the action `gives` is missing or null;
-- an own key (one not reserved) is one the action neither gives nor may give;
+- an own key (one not reserved), not null, is one the action neither gives nor may give;
 - a given value is not what its Output's decoding reads (`output`, §7): a string, an integer (a number admits one), a
   boolean, one of a choice's values, a list, an object with its required fields;
 - the action looks, and `paths` names a file in the host's folder, or a `made` item was `written`, `rewritten` or
@@ -322,9 +322,10 @@ For an agent that declares `actions` (§3), the runner and its host both hold ea
 
 The top is closed and the levels below are open: an answer's own keys are exactly what its action gives or may give,
 and below the top a key the schema does not name passes, so a field the decoding did not reveal is untyped, never
-refused. A package of one action whose input takes no `action` need not say it: the runner fills it, the one change
-to the answer's bytes. Not held: fields a call gave that its action does not read, an answer against a reference's
-row, what a call did off the machine, and the `action` key of an agent that declares no actions.
+refused. A key whose value is null counts as absent in every rule. A package of one action whose input takes no
+`action` need not say it (or may say null): the runner fills it, the one change to the answer's bytes. Not held:
+fields a call gave that its action does not read, an answer against a reference's row, what a call did off the
+machine, and the `action` key of an agent that declares no actions.
 
 ### 4.3 Interactions
 

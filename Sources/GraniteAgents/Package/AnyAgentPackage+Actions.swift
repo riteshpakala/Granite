@@ -5,7 +5,8 @@
 //        `input` before it runs: the input schema, per action. An answer that breaks its declaration is refused as
 //        `answer`: the package's own bug. Nothing waits, counts or cuts off, and no call is refused for its phase.
 //  PIN:  THE FILL IS THE ONE CHANGE TO AN ANSWER'S BYTES. A package of one action whose input takes none is not asked to
-//        say it: its answer gains `action` when it says none, and every other answer passes byte for byte.
+//        say it: its answer gains `action` when it says none (a null `action` is none), and every other answer passes
+//        byte for byte.
 
 import Foundation
 
@@ -47,7 +48,7 @@ extension AnyAgentPackage {
             throw AgentPackageError.refused(word: word, refusal: refusal, said: "\(refusal)")
         }
         var data = output
-        if actions.count == 1, !takesAction, answer[Self.actionField] == nil {
+        if actions.count == 1, !takesAction, answer[Self.actionField] == nil || answer[Self.actionField] == .null {
             answer[Self.actionField] = .string(actions[0].name)
             data = AgentJSON.object(answer).data()
         }
