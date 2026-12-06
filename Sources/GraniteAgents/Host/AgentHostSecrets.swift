@@ -47,10 +47,17 @@ public struct AgentHostSecrets: Sendable, Equatable, Codable, ExpressibleByDicti
 
     /// `data` with every value withheld from its strings and keys, when it is JSON (as text otherwise); the same bytes
     /// when it says none.
+    ///
+    /// PIN: READ, THEN COMPARED (2026-12-06). JSON is decoded before it is searched: an encoder writes `"` and `\` as
+    /// escapes, and Foundation's writes `/` as `\/`, so a value holding one never appears in the bytes as it is held.
     public func withheld(_ data: Data) -> Data {
-        guard !isEmpty, said(in: String(decoding: data, as: UTF8.self)) else { return data }
-        guard let json = AgentJSON(data: data) else { return Data(withheld(String(decoding: data, as: UTF8.self)).utf8) }
-        return withheld(json).data()
+        guard !isEmpty else { return data }
+        if let json = AgentJSON(data: data) {
+            let said = withheld(json)
+            return said == json ? data : said.data()
+        }
+        let text = String(decoding: data, as: UTF8.self)
+        return said(in: text) ? Data(withheld(text).utf8) : data
     }
 
     /// `json` with every value withheld from its strings and keys.

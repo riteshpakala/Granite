@@ -6,7 +6,8 @@ struct WithheldModel: AgentHostModel {
     let held: AgentHostSecrets
 
     func object(schema: Data, system: String, user: String, maxTokens: Int, seconds: Double) async throws -> Data {
-        try await offered.object(schema: schema, system: held.withheld(system), user: held.withheld(user), maxTokens: maxTokens, seconds: seconds)
+        try await offered.object(schema: held.withheld(schema), system: held.withheld(system), user: held.withheld(user),
+                                 maxTokens: maxTokens, seconds: seconds)
     }
 
     func text(system: String, user: String, maxTokens: Int, seconds: Double) async throws -> String {

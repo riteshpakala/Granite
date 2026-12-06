@@ -8,6 +8,22 @@ import XCTest
 @MainActor
 final class AgentSecretTests: XCTestCase {
     private let value = "tok-0123456789abcdef"
+    /// Values an encoder writes escaped: a slash (Foundation's encoders write `\/`), a quote, a backslash.
+    private let escaped = ["AKIAexample/key+0123456789=", #"pa"ss-0123456789"#, #"c:\keys\0123456789"#]
+
+    /// Whether `data` says `value` once read: in a string or a key of its JSON, or in its text when it is none.
+    private func says(_ data: Data, _ value: String) -> Bool {
+        func holds(_ json: AgentJSON) -> Bool {
+            switch json {
+            case .string(let text): return text.contains(value)
+            case .array(let items): return items.contains(where: holds)
+            case .object(let object): return object.contains { $0.key.contains(value) || holds($0.value) }
+            case .null, .bool, .integer, .number: return false
+            }
+        }
+        guard let json = AgentJSON(data: data) else { return String(decoding: data, as: UTF8.self).contains(value) }
+        return holds(json)
+    }
 
     private func call(_ mode: String? = nil, host: AgentHost) async throws -> (answer: SignerPackage.Answer, data: Data) {
         let input = mode.map { #"{"mode": "\#($0)"}"# } ?? "{}"
@@ -42,20 +58,40 @@ final class AgentSecretTests: XCTestCase {
     }
 
     func testWhateverTheRunSaysBackHasTheValueWithheld() async throws {
-        let notes = NoteBox()
-        let model = FakeHostModel(answer: "ok")
-        let inputs = NoteBox()
-        let agents = TableAgents(["echo": { data in inputs.append(String(decoding: data, as: UTF8.self)); return data }])
-        let host = AgentHost(model: model, agents: agents, secrets: ["SIGNER_TOKEN": value], note: { notes.append($0) })
-        let (answer, data) = try await call("echo", host: host)
-        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(value), "nothing of the value is in the encoded answer")
-        XCTAssertEqual(answer.echoed, "[secret SIGNER_TOKEN]")
-        XCTAssertEqual(answer.notes, ["signed in with [secret SIGNER_TOKEN]"])
-        XCTAssertEqual(answer.length, value.count, "the run had the value to use")
-        XCTAssertEqual(notes.lines, ["signing in with [secret SIGNER_TOKEN]"], "nor in a note")
-        XCTAssertEqual(model.asked.map(\.user), ["the token is [secret SIGNER_TOKEN]"], "nor in an ask of the model")
-        XCTAssertEqual(answer.modelSaid, "ok")
-        XCTAssertEqual(inputs.lines, [#"{"text":"[secret SIGNER_TOKEN]"}"#], "nor in a call of another agent")
+        for value in [self.value] + escaped {
+            let notes = NoteBox()
+            let model = FakeHostModel(answer: "ok")
+            let inputs = NoteBox()
+            let agents = TableAgents(["echo": { data in inputs.append(String(decoding: data, as: UTF8.self)); return data }])
+            let host = AgentHost(model: model, agents: agents, secrets: ["SIGNER_TOKEN": value], note: { notes.append($0) })
+            let (answer, data) = try await call("echo", host: host)
+            XCTAssertFalse(says(data, value), "nothing of \(value) is in the encoded answer")
+            XCTAssertEqual(answer.echoed, "[secret SIGNER_TOKEN]", value)
+            XCTAssertEqual(answer.notes, ["signed in with [secret SIGNER_TOKEN]"], value)
+            XCTAssertEqual(answer.length, value.count, "the run had the value to use")
+            XCTAssertEqual(notes.lines, ["signing in with [secret SIGNER_TOKEN]"], "nor in a note")
+            XCTAssertEqual(model.asked.map(\.user), ["the token is [secret SIGNER_TOKEN]"], "nor in an ask of the model")
+            XCTAssertEqual(answer.modelSaid, "ok")
+            XCTAssertEqual(inputs.lines, [#"{"text":"[secret SIGNER_TOKEN]"}"#], "nor in a typed call of another agent: \(value)")
+        }
+    }
+
+    func testAnOutputThatIsNoAnswerHasTheValueWithheldHowEverItIsEncoded() async throws {
+        for value in [self.value] + escaped {
+            let model = FakeHostModel(answer: "{}")
+            let inputs = NoteBox()
+            let agents = TableAgents(["echo": { data in inputs.append(String(decoding: data, as: UTF8.self)); return data }])
+            let host = AgentHost(model: model, agents: agents, secrets: ["TELLER_TOKEN": value])
+            let data = try await AnyAgentPackage(TellerPackage.self).perform(Data("{}".utf8), host: host)
+            XCTAssertFalse(says(data, value), "nothing of \(value) is in the encoded output")
+            XCTAssertEqual(try JSONDecoder().decode(TellerPackage.Told.self, from: data),
+                           TellerPackage.Told(told: "[secret TELLER_TOKEN]", heard: "[secret TELLER_TOKEN]"), value)
+            XCTAssertEqual(inputs.lines.map { AgentJSON(data: Data($0.utf8)) }, [.object(["text": .string("[secret TELLER_TOKEN]")])],
+                           "nor in a typed call of another agent: \(value)")
+            XCTAssertEqual(model.asked.map { AgentJSON(data: $0.schema) },
+                           [.object(["type": .string("object"), "description": .string("a token like [secret TELLER_TOKEN]")])],
+                           "nor in the schema of an ask of the model: \(value)")
+        }
     }
 
     func testAFailureThatSaysTheValueIsWithheld() async throws {
@@ -130,7 +166,7 @@ final class AgentSecretTests: XCTestCase {
         XCTAssertEqual(one(["kind": .string("hologram")]), [], "a kind no client knows yet need not name a file")
     }
 
-    func testSecretsAreSaidByTheirNamesAlone() {
+    func testSecretsAreSaidByTheirNamesAlone() throws {
         let held: AgentHostSecrets = ["SIGNER_TOKEN": value, "SHORT": "tok-0123", "EMPTY": ""]
         XCTAssertEqual(held.names, ["SHORT", "SIGNER_TOKEN"], "an empty value is no secret")
         XCTAssertEqual("\(held)", "secrets SHORT, SIGNER_TOKEN")
@@ -145,6 +181,14 @@ final class AgentSecretTests: XCTestCase {
                        AgentJSON.object(["said": .string("a/[secret SIGNER_TOKEN]"), "[secret SIGNER_TOKEN]": .integer(1), "n": .integer(2)]).data())
         let plain = Data(#"{"n": 2}"#.utf8)
         XCTAssertEqual(held.withheld(plain), plain, "the same bytes when it says none")
+        for value in escaped {
+            let one: AgentHostSecrets = ["EXAMPLE_TOKEN": value]
+            XCTAssertEqual(one.withheld(try JSONSerialization.data(withJSONObject: ["said": value])),
+                           AgentJSON.object(["said": .string("[secret EXAMPLE_TOKEN]")]).data(),
+                           "read before it is searched, so an escaped \(value) is withheld")
+            XCTAssertEqual(one.withheld(try JSONEncoder().encode([value: [value]])),
+                           AgentJSON.object(["[secret EXAMPLE_TOKEN]": .array([.string("[secret EXAMPLE_TOKEN]")])]).data(), value)
+        }
         XCTAssertEqual(held.only(["SHORT", "NONE"]).names, ["SHORT"])
     }
 }

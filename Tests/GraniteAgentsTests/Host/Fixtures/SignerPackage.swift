@@ -49,7 +49,7 @@ struct SignerPackage: GraniteAgentPackage {
                         answer.notes = ["signed in with \(value)"]
                         answer.modelSaid = try await context.host.model?.text(system: "You sign in.", user: "the token is \(value)",
                                                                               maxTokens: 8, seconds: 5)
-                        _ = try await context.host.agents?.call("echo", input: Data(#"{"text": "\#(value)"}"#.utf8))
+                        _ = try await context.host.agents?.call("echo", input: ["text": value], as: AgentJSON.self)
                     case "refuse": throw AgentRefusal(.call, "the token \(value ?? "") was refused: make a new one")
                     case "fault": throw Broke(description: "the CLI said: bad token \(value ?? "")")
                     case "signin":

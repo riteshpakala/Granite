@@ -58,9 +58,13 @@ final class AgentProcessTests: XCTestCase {
         XCTAssertEqual(answer["secrets"] as? [String], ["PARROT_TOKEN"], "the runner hands the run what its package declares")
         XCTAssertEqual(answer["secretLength"] as? Int, value.count, "and the value crossed")
         XCTAssertNil(answer["envSaid"], "never in the process's environment")
-        let echoed = try await process.perform(word: "parrot", input: Data(#"{"text": "hi", "echoSecret": true}"#.utf8), host: host)
-        XCTAssertFalse(String(decoding: echoed, as: UTF8.self).contains(value), "nothing of the value comes back")
-        XCTAssertEqual(try said(echoed)["secretSaid"] as? String, "[secret PARROT_TOKEN]")
+        // A slash, a quote and a backslash, which an encoder writes escaped, come back withheld as well.
+        for value in [value, "AKIAexample/key+0123456789=", #"pa"ss\0123456789"#] {
+            let echoed = try await process.perform(word: "parrot", input: Data(#"{"text": "hi", "echoSecret": true}"#.utf8),
+                                                   host: AgentHost(secrets: ["PARROT_TOKEN": value]))
+            XCTAssertFalse(String(decoding: echoed, as: UTF8.self).contains(value), "nothing of \(value) comes back")
+            XCTAssertEqual(try said(echoed)["secretSaid"] as? String, "[secret PARROT_TOKEN]", value)
+        }
         let alone = try await process.perform(word: "parrot", input: Data(#"{"text": "hi"}"#.utf8), host: .none)
         XCTAssertNil(try said(alone)["secrets"], "a host that holds none sends none")
     }
