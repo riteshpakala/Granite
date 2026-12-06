@@ -41,7 +41,8 @@ installed.words   // ["plate"]
 
 ``AgentSource`` reads `url`, `url@revision`, or a folder. Installing a package again replaces it, and
 `update(_:)` installs it from its source at its newest. A package whose word another installation carries is
-refused.
+refused, unless the host tells its agents apart by more than their word and builds its installer with
+`sharesWords: true`: then both stay on the shelf, and ``AgentInstaller/clash(_:besides:)`` is always nil.
 
 `rebuild(_:)` builds an installation again as it was built: a repository at the commit it recorded, a folder as it
 is, a store's listing at what it pins now. The runner is written with nothing resolved, so the package's code stays

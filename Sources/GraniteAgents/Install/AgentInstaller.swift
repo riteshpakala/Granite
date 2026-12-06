@@ -11,8 +11,10 @@
 //
 //  PIN:  THE RUNNER IS GENERATED, THE PACKAGE IS UNTOUCHED. Any package with a record installs as it is: the runner
 //        depends on every library it makes and on GraniteAgents at the package's own Granite requirement.
-//  PIN:  ONE WORD, ONE INSTALLATION. A package that carries a word another installation carries is refused;
-//        installing the same package again replaces it whole.
+//  PIN:  ONE WORD, ONE INSTALLATION, UNLESS THE HOST SAYS (2026-12-06). A package that carries a word another
+//        installation carries is refused; installing the same package again replaces it whole. A host that tells
+//        its agents apart by more than their word (an id of its own) builds its installer with `sharesWords`, and
+//        both stay on the shelf.
 //  PIN:  A REBUILD KEEPS THE COMMIT, NOT THE DEPENDENCIES. A repository is checked out at the commit the installation
 //        recorded (a folder is built as it is, a store's listing at what it pins now), and the runner, written in a
 //        fresh work folder with nothing resolved, resolves its dependencies afresh; the new record's `dependencies`
@@ -36,14 +38,18 @@ public struct AgentInstaller: Sendable {
     public let decoders: [any AgentPayloadDecoder]
     /// What runs on each build, in order, before its executable is hashed and shelved (``AgentBuild``).
     public let finishers: [any AgentBuildFinishing]
+    /// Whether a package may carry a word another installation carries: a host that tells its agents apart by more
+    /// than their word lets both stay. Off, such a package is refused (``AgentInstallError/clash(word:installed:)``).
+    public let sharesWords: Bool
     let session: URLSession
 
     public init(folder: URL, deliverer: (any AgentDeliverer)? = nil, decoders: [any AgentPayloadDecoder] = [],
-                finishers: [any AgentBuildFinishing] = [], session: URLSession = .shared) {
+                finishers: [any AgentBuildFinishing] = [], sharesWords: Bool = false, session: URLSession = .shared) {
         shelf = AgentShelf(folder: folder)
         self.deliverer = deliverer
         self.decoders = decoders
         self.finishers = finishers
+        self.sharesWords = sharesWords
         self.session = session
     }
 
@@ -125,10 +131,8 @@ public struct AgentInstaller: Sendable {
         progress(.init(stage: "asking \(read.name) what it carries"))
         let entries = try await AgentProcess(executable: built).describe()
         guard !entries.isEmpty else { throw AgentInstallError.noAgent(name: read.name) }
-        for other in shelf.installations() where other.name != read.name {
-            if let word = entries.map(\.word).first(where: other.words.contains) {
-                throw AgentInstallError.clash(word: word, installed: other.source.description)
-            }
+        if let clash = clash(entries.map(\.word), besides: read.name) {
+            throw AgentInstallError.clash(word: clash.word, installed: clash.installed.source.description)
         }
         try Self.declared(entries)
 
@@ -198,6 +202,17 @@ public struct AgentInstaller: Sendable {
     }
 
     // MARK: Pieces
+
+    /// The first of `words` an installation other than `name` carries, with that installation: what an install of a
+    /// package called `name` is refused for. Nil when none carries one, or when this installer lets words be shared
+    /// (`sharesWords`).
+    public func clash(_ words: [String], besides name: String) -> (word: String, installed: AgentInstallation)? {
+        guard !sharesWords else { return nil }
+        for other in shelf.installations() where other.name != name {
+            if let word = words.first(where: other.words.contains) { return (word, other) }
+        }
+        return nil
+    }
 
     /// Refuses the first entry whose actions break their declaration (`AgentActionCheck`), so none reaches a shelf.
     static func declared(_ entries: [AgentWire.Entry]) throws {

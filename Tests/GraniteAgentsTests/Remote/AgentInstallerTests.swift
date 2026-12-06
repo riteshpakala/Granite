@@ -148,6 +148,28 @@ final class AgentInstallerTests: XCTestCase {
         XCTAssertEqual(said.all, ["N in /shelf/.N.new"], "the newer form says its line; the older form it does not write does nothing")
     }
 
+    /// A package whose word another installation carries is refused, unless the host lets words be shared; the same
+    /// package installed again is never refused, since it replaces itself. Builds nothing: the shelf holds a record.
+    func testAWordAnotherInstallationCarriesIsRefusedUnlessTheHostSharesWords() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agent-words-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let held = AgentInstallation(name: "PlateAgent", source: .git(url: "https://example.com/someone/PlateAgent.git", revision: nil),
+                                     revision: "abc", granite: nil, sha256: String(repeating: "0", count: 64), size: 1, modified: nil,
+                                     builtAt: "b", entries: [AgentWire.Entry(.package(AnyAgentPackage(EchoPackage.self)))])
+        let home = folder.appendingPathComponent(held.name, isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try JSONEncoder().encode(held).write(to: home.appendingPathComponent(AgentInstallation.file))
+        let word = try XCTUnwrap(held.words.first)
+
+        let clash = try XCTUnwrap(AgentInstaller(folder: folder).clash(["other", word], besides: "OtherPlate"))
+        XCTAssertEqual(clash.word, word)
+        XCTAssertEqual(clash.installed.name, "PlateAgent", "refused by default, with the installation that carries it")
+        XCTAssertNil(AgentInstaller(folder: folder).clash([word], besides: "PlateAgent"), "the same package replaces itself")
+        XCTAssertNil(AgentInstaller(folder: folder).clash(["other"], besides: "OtherPlate"), "a word of its own")
+        XCTAssertNil(AgentInstaller(folder: folder, sharesWords: true).clash([word], besides: "OtherPlate"),
+                     "a host that tells agents apart by more than their word lets both stay")
+    }
+
     func testAnEntryWhoseActionsBreakTheirDeclarationIsRefused() throws {
         let slate = AgentWire.Entry(.package(AnyAgentPackage(SlatePackage.self)))
         XCTAssertNoThrow(try AgentInstaller.declared([AgentWire.Entry(.package(AnyAgentPackage(EchoPackage.self))), slate]))
