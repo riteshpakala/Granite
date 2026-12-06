@@ -1,9 +1,12 @@
 //  WHAT: An answer held to `granite-answer/1` before it leaves the process: every reserved key in its shape, every
 //        file it names among its `paths`, every kind it made or expected one its package declares, every payload a
-//        file whose own `schema` says what the answer says, every interaction about files it wrote that are on disk.
-//        Then stamped with the standard and the agent's word.
+//        file whose own `schema` says what the answer says, every interaction about files it wrote that are on disk,
+//        every sign-in a web page, every secret asked for one its package declares and no value beside it. Then
+//        stamped with the standard and the agent's word.
 //  PIN:  THE CHECK DOES NOT POLICE THE VOCABULARY. An interaction's `kind` must be one lowercase word, not a word the
 //        standard lists: a client ignores a kind it does not know, so a package may say one before clients do.
+//  PIN:  A SECRET INTERACTION HOLDS NO VALUE. It carries its own keys alone (`AgentInteraction.secretKeys`), so a
+//        value an agent put beside the name never reaches a client, a transcript or a record.
 //  PIN:  PATHS COMPARED AS FILES. Each path is read against the host's folder (a relative one) and standardized on
 //        both sides, so an answer that says `paths` relative and `made` absolute is not refused for it.
 //  PIN:  A QUIET PHASE WRITES NOTHING INTO THE HOST'S FOLDER. An agent that lists `sourcing` or `strategizing` says a
@@ -16,8 +19,9 @@ import Foundation
 public enum AgentAnswerCheck {
     /// Every way `answer` breaks the standard, one sentence each; empty when it keeps it.
     /// `quiet` is the phase the call was made in when the package listed it and it changes nothing; nil otherwise.
+    /// `secrets` are the ones the package declares, which a `secret` interaction may name.
     public static func problems(in answer: [String: AgentJSON], word: String, makes: [AgentMake], directory: String?,
-                                quiet: AgentPhase? = nil) -> [String] {
+                                quiet: AgentPhase? = nil, secrets: [AgentSecret] = []) -> [String] {
         var problems: [String] = []
         for key in AgentAnswerStandard.stamped where answer[key] != nil {
             problems.append("`\(key)` is the runner's to say: an answer does not encode it")
@@ -86,14 +90,22 @@ public enum AgentAnswerCheck {
             return said == schema ? [] : ["`payloads[\(index)]` says `\(schema)`, and the file's own `schema` is " + (said.map { "`\($0)`" } ?? "missing")]
         }
         problems += list(answer["interactions"], "interactions") { item, index in
-            guard let kind = string(item["kind"]), case .array(let listed)? = item["paths"] else {
-                return ["`interactions[\(index)]` needs a `kind` and `paths`"]
-            }
+            guard let kind = string(item["kind"]) else { return ["`interactions[\(index)]` needs a `kind`"] }
             var said: [String] = []
             if kind.range(of: #"^[a-z][a-z0-9-]*$"#, options: .regularExpression) == nil {
                 said.append("`interactions[\(index)].kind` is one lowercase word")
             }
-            if listed.isEmpty { said.append("`interactions[\(index)]` names no file: its `paths` lists the files it is about, lead first") }
+            let listed: [AgentJSON]
+            switch item["paths"] {
+            case nil: listed = []
+            case .array(let items)?: listed = items
+            default:
+                listed = []
+                said.append("`interactions[\(index)].paths` is a list of paths")
+            }
+            if listed.isEmpty && kind == AgentInteraction.previewKind {
+                said.append("`interactions[\(index)]` names no file: its `paths` lists the files it is about, lead first")
+            }
             var seen: Set<String> = []
             for entry in listed {
                 guard case .string(let path) = entry else {
@@ -112,6 +124,34 @@ public enum AgentAnswerCheck {
             switch item["title"] {
             case nil, .null?, .string?: break
             default: said.append("`interactions[\(index)].title` is a caption: a string")
+            }
+            for key in ["url", "code", "name", "why", "keep"] {
+                switch item[key] {
+                case nil, .null?, .string?: break
+                default: said.append("`interactions[\(index)].\(key)` is a string")
+                }
+            }
+            if let url = string(item["url"]), url.range(of: #"^https?://[^\s]+$"#, options: .regularExpression) == nil {
+                said.append("`interactions[\(index)].url` is a web page: an http or https address")
+            }
+            if kind == AgentInteraction.signinKind, string(item["url"]) == nil {
+                said.append("`interactions[\(index)]` is a sign-in: it names the `url` to open")
+            }
+            if kind == AgentInteraction.secretKind {
+                if let name = string(item["name"]) {
+                    if !secrets.contains(where: { $0.name == name }) {
+                        let declared = secrets.isEmpty ? "declares none (`secrets`)" : "declares " + secrets.map { "`\($0.name)`" }.joined(separator: ", ")
+                        said.append("`interactions[\(index)]` asks for the secret `\(name)`, and \(word) \(declared)")
+                    }
+                } else {
+                    said.append("`interactions[\(index)]` asks for a secret: it names it in `name`")
+                }
+                for key in item.keys.sorted() where !AgentInteraction.secretKeys.contains(key) {
+                    said.append("`interactions[\(index)]` asks for a secret and carries `\(key)`: it names the secret, never holds its value")
+                }
+                if let keep = string(item["keep"]), keep.range(of: #"^[a-z][a-z0-9-]*$"#, options: .regularExpression) == nil {
+                    said.append("`interactions[\(index)].keep` is one lowercase word: `stored` or `once`")
+                }
             }
             return said
         }

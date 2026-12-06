@@ -3,6 +3,7 @@
 //
 //            agent → host   {"hello": {"wire": "granite-agent/1", "pid": 4512, "answer": "granite-answer/1"}}
 //            host → agent   {"perform": {"word": "plate", "input": {...}, "directory": "/p", "ask": "...", "model": true}}
+//                           ("secrets": {"EXAMPLE_TOKEN": "..."} beside them only when the host holds some the package declares)
 //            agent → host   {"note": "round 1: measured clean"}
 //            agent → host   {"model": {"id": 1, "object": {"schema": {...}, "system": "...", "user": "...", ...}}}
 //            host → agent   {"answer": {"id": 1, "object": {...}}}
@@ -16,6 +17,8 @@
 //        whatever it made to answer (a GPU device, a web page, a model's asks) goes with it.
 //  PIN:  THE HOST'S END CLOSING IS NOT A CANCEL. It means the host sends nothing more: the call runs on and an
 //        ask of the model is told there is no answer. `cancel`, or SIGTERM, cancels.
+//  PIN:  A SECRET CROSSES ONCE, IN `perform`, AND IS NEVER SAID. A trace or a report of an unreadable line says a
+//        perform's secrets by name alone (`said(_:limit:)`); nothing else on the wire carries a value.
 //  PIN:  READ WHAT YOU KNOW. A field a reader does not know is ignored; a message it does not know ends the
 //        call as a protocol failure. A new optional field is a minor change; anything else is a new major.
 
@@ -78,10 +81,14 @@ public enum AgentWire: Sendable, Equatable {
         /// The agents the host will call for the run (`AgentHost.agents`), by word; sent only when it offers some, so a
         /// call without them is the line it always was.
         public var agents: [String]?
+        /// The secrets the host holds for the agent, by name, values included (`AgentHost.secret(_:)`): only ones its
+        /// package declares, sent only when there are some, so a call without them is the line it always was.
+        public var secrets: AgentHostSecrets?
         public init(word: String, input: AgentJSON, directory: String? = nil, ask: String? = nil, phase: AgentPhase? = nil,
-                    attachments: [String]? = nil, support: String? = nil, model: Bool = false, agents: [String]? = nil) {
+                    attachments: [String]? = nil, support: String? = nil, model: Bool = false, agents: [String]? = nil,
+                    secrets: AgentHostSecrets? = nil) {
             self.word = word; self.input = input; self.directory = directory; self.ask = ask; self.phase = phase
-            self.attachments = attachments; self.support = support; self.model = model; self.agents = agents
+            self.attachments = attachments; self.support = support; self.model = model; self.agents = agents; self.secrets = secrets
         }
     }
 

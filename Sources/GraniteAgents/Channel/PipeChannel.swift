@@ -21,9 +21,10 @@ public final class PipeChannel: AgentChannel, @unchecked Sendable {
     /// `GRANITE_AGENT_TRACE=1` says every line sent and read on stderr, with the process's pid.
     private static let tracing = ProcessInfo.processInfo.environment["GRANITE_AGENT_TRACE"] == "1"
 
+    /// Says `line` on stderr when tracing, a perform's secrets by name alone (`AgentWire.said`).
     static func trace(_ arrow: String, _ line: Data) {
         guard tracing else { return }
-        FileHandle.standardError.write(Data("[granite-agent \(getpid())] \(arrow) ".utf8) + line.prefix(300) + Data("\n".utf8))
+        FileHandle.standardError.write(Data("[granite-agent \(getpid())] \(arrow) \(AgentWire.said(line, limit: 300))\n".utf8))
     }
 
     /// Reads `reading` from now on; writes to `writing`. With `owning`, the channel closes `writing` on `close()`
@@ -50,7 +51,7 @@ public final class PipeChannel: AgentChannel, @unchecked Sendable {
                     if let message = try? AgentWire.read(Data(line)) {
                         continuation.yield(message)
                     } else {
-                        unreadable(String(decoding: line.prefix(200), as: UTF8.self))
+                        unreadable(AgentWire.said(Data(line), limit: 200))
                     }
                 }
             }

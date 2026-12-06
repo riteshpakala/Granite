@@ -37,6 +37,8 @@ public struct AnyAgentPackage: Sendable {
     public let phases: [AgentPhase]
     /// What must be true of the machine for a call to work (`GraniteAgentPackage.requires`).
     public let requires: [AgentRequirement]
+    /// The secrets it may ask its host for, by name (`GraniteAgentPackage.secrets`): a call is handed only these.
+    public let secrets: [AgentSecret]
     private let call: @Sendable (Data, AgentHost) async throws -> Data
 
     public init<P: GraniteAgentPackage>(_ package: P.Type) {
@@ -54,6 +56,7 @@ public struct AnyAgentPackage: Sendable {
         needs = P.needs
         phases = AgentPhase.ordered(P.phases)
         requires = P.requires
+        secrets = P.secrets
         call = { data, host in try await Self.perform(P.self, data, host: host) }
     }
 
@@ -62,7 +65,7 @@ public struct AnyAgentPackage: Sendable {
     public init(word: String, summary: String, module: String, type: String, schema: GraniteSchema, fields: [String: String],
                 lanes: Int?, guide: String, makes: [AgentMake] = [], takes: [String] = [], keeps: String? = nil,
                 needs: [AgentNeed] = [], phases: [AgentPhase] = AgentPhase.unlisted, requires: [AgentRequirement] = [],
-                perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
+                secrets: [AgentSecret] = [], perform: @escaping @Sendable (Data, AgentHost) async throws -> Data) {
         self.word = word
         self.summary = summary
         self.module = module
@@ -77,6 +80,7 @@ public struct AnyAgentPackage: Sendable {
         self.needs = needs
         self.phases = AgentPhase.ordered(phases)
         self.requires = requires
+        self.secrets = secrets
         call = perform
     }
 
@@ -88,9 +92,33 @@ public struct AnyAgentPackage: Sendable {
 
     /// Runs one call: the input decoded, the run hosted on the package's own center and offered `host`, the
     /// output encoded. Cancelling the awaiting task cancels the run.
+    ///
+    /// PIN: the run is handed only the secrets its package declares, and what it answers, says or fails with has their
+    /// values withheld, here where every call passes, linked or in a process of its own.
     public func perform(_ input: Data, host: AgentHost = .none) async throws -> Data {
-        try await call(input, host)
+        let offered = host.holding(only: secrets.map(\.name))
+        let held = offered.held
+        guard !held.isEmpty else { return try await call(input, offered) }
+        do {
+            return held.withheld(try await call(input, offered))
+        } catch {
+            throw Self.withheld(error, held: held, word: word)
+        }
     }
+
+    /// `error` with every value `held` holds withheld from what it says: a refusal stays one, of its kind; anything else
+    /// that said a value is a fault in the same words, withheld. One that said none is as it was.
+    static func withheld(_ error: any Error, held: AgentHostSecrets, word: String) -> any Error {
+        let said = "\(error)"
+        let refusal = AgentRefusal.of(error)
+        guard held.said(in: said) || refusal.map({ held.said(in: $0.reasons.joined(separator: "\n")) }) == true else { return error }
+        guard let refusal else { return Withheld(description: held.withheld(said)) }
+        return AgentPackageError.refused(word: word, refusal: AgentRefusal(refusal.kind, refusal.reasons.map(held.withheld)),
+                                         said: held.withheld(said))
+    }
+
+    /// A fault whose sentence said a secret's value, said again without it.
+    struct Withheld: Error, CustomStringConvertible { let description: String }
 
     private static func perform<P: GraniteAgentPackage>(_ package: P.Type, _ data: Data, host offered: AgentHost) async throws -> Data {
         let input: P.Input
@@ -136,7 +164,8 @@ public struct AnyAgentPackage: Sendable {
         // PIN: a call made where nothing changes is held to it only when the agent listed that phase; one the host
         // called there on a person's word made no such promise.
         let quiet = offered.phase.flatMap { P.phases.contains($0) && !$0.changes ? $0 : nil }
-        let problems = AgentAnswerCheck.problems(in: object, word: P.word, makes: P.makes, directory: offered.directory, quiet: quiet)
+        let problems = AgentAnswerCheck.problems(in: object, word: P.word, makes: P.makes, directory: offered.directory, quiet: quiet,
+                                                 secrets: P.secrets)
         guard problems.isEmpty else {
             let refusal = AgentRefusal(.answer, problems)
             throw AgentPackageError.refused(word: P.word, refusal: refusal, said: "\(P.word)'s answer breaks \(AgentAnswerStandard.format): \(refusal)")

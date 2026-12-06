@@ -111,6 +111,33 @@ MarkResult(paths: [marked, digest], interactions: [.preview([marked, digest], ti
 The runner holds each interaction to the answer: its files must be among `paths` and on disk, and its `kind` one
 lowercase word; a kind no app performs yet still passes, because an app ignores what it does not know.
 
+### Sign in, and ask for a secret
+
+A package that drives a CLI which must be signed in asks the app for what the person has to do, in the same
+words. `signin` names a page to open and the one-time code to enter there: a device or web flow the CLI started and
+waits on. `secret` names a secret the package declares, by name, with what it is for and where to make one: the
+person enters the value into the app, never the answer.
+
+```swift
+public static let token = AgentSecret(name: "EXAMPLE_TOKEN", why: "signs the example CLI in", url: "https://example.com/settings/tokens")
+public static let secrets = [token]
+
+// in the run
+if let token = context.host.secret(Self.token.name) {
+    // hand it to the CLI on its stdin, or in the child's environment: never as an argument
+} else {
+    answer.interactions = [.secret(Self.token)]
+}
+answer.interactions = [.signin(url: "https://example.com/device", code: "WDJB-MJHT", title: "Sign in to Example")]
+```
+
+- The app hands a call only the secrets its package declares, out of band: never in the input, and the answer has
+  no field for a value. A `secret` interaction that carries any key but its own is refused as kind `answer`.
+- Whatever the run says back (its answer, its notes, its asks of the model, its calls of other agents, the sentence
+  it fails with) has every value withheld, said as `[secret EXAMPLE_TOKEN]`.
+- A sign-in's `url` is an http or https address, and its code is short-lived: what the sign-in grants stays with
+  the CLI.
+
 ### What the host offers
 
 A call is JSON, and a run gets more than its JSON: an app passes an ``AgentHost`` with the call, and the run
@@ -133,6 +160,8 @@ reads it as `context.host`.
   in `needs` (``AgentNeed``), and only those the app can serve. The app runs each as a call of its own, with its
   own folder; what it refuses comes back as ``AgentHostError/agent(word:refusal:message:)``, the host's refusal to
   the caller.
+- `secrets` and `secret(_:)`: the secrets the app holds for the package, by name, among those it declares in
+  `secrets` (``AgentSecret``), and one's value. Like the ask they ride the host, never a tool call's JSON.
 
 ```swift
 public static let needs = [AgentNeed(word: "veil", why: "seals each rendered page")]
@@ -278,8 +307,10 @@ The app makes it one of its worker kinds; what a worker is, past these words, is
 - What the app offers is read through `context.host`; a run that needs the model asks `model(for:)`.
 - What it reads of the person's files is declared in `takes`; what it keeps between calls in `keeps`, and kept
   under `context.host.support` only.
-- What the person should do with what it made is an ``AgentInteraction`` in its answer (`preview`), never an
+- What the person should do is an ``AgentInteraction`` in its answer (`preview`, `signin`, `secret`), never an
   app's UI by name.
+- A token it needs is declared in `secrets`, read through `context.host.secret(_:)`, handed to its CLI on stdin or
+  in a child's environment, and never said back.
 - `guide` says how to use it well, when there is more to say than `summary`.
 - The record is two lines, and a test finds it with ``GraniteRoster/discovered()``.
 - The app links the package from a target, imports it nowhere, and runs it by its word.

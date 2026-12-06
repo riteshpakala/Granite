@@ -40,8 +40,8 @@ import Foundation
 /// that conforms to `AgentAnswer` answers `granite-answer/1`, checked and stamped before it leaves the process.
 /// PIN: what else the app offers — the person's ask, the files they attached (when `takes` covers them), a folder of
 /// the agent's own (when it `keeps` something), a note it shows, the model it has loaded, the agents it `needs`, the
-/// phase of its work the call is made in (among the `phases` the agent lists) — a run reads through `context.host`,
-/// `.none` when the call came with JSON alone.
+/// phase of its work the call is made in (among the `phases` the agent lists), the secrets it holds for the agent
+/// (among the `secrets` it declares) — a run reads through `context.host`, `.none` when the call came with JSON alone.
 public protocol GraniteAgentPackage: Sendable {
     /// What a call carries, decoded from the caller's JSON. Its fields are the package's schema.
     associatedtype Input: Codable & Sendable
@@ -88,6 +88,10 @@ public protocol GraniteAgentPackage: Sendable {
     /// What must be true of the machine for a call to work (`AgentRequirement`): `.internet` is the first. A host
     /// offers the agent only while each requirement it knows holds. Default: nothing.
     static var requires: [AgentRequirement] { get }
+    /// The secrets it may ask its host for, by name (`AgentSecret`: `EXAMPLE_TOKEN`): a host shows them, keeps the values
+    /// the person enters, and hands a call the ones it holds through `context.host.secret(_:)`, never in its input. An
+    /// answer asks for a missing one with `AgentInteraction.secret`. Default: none.
+    static var secrets: [AgentSecret] { get }
 
     /// Makes what every run computes with. Called once, on the first call.
     static func compute() async throws -> Compute
@@ -109,6 +113,7 @@ extension GraniteAgentPackage {
     public static var needs: [AgentNeed] { [] }
     public static var phases: [AgentPhase] { AgentPhase.unlisted }
     public static var requires: [AgentRequirement] { [] }
+    public static var secrets: [AgentSecret] { [] }
 }
 
 extension GraniteAgentPackage where Compute == Void {

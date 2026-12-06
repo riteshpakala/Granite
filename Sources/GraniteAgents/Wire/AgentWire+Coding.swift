@@ -57,4 +57,19 @@ extension AgentWire: Codable {
     public static func read(_ line: Data) throws -> AgentWire {
         try JSONDecoder().decode(AgentWire.self, from: line)
     }
+
+    /// A line as a trace or a report may say it, at most `limit` bytes of it: a perform's secrets by name alone, their
+    /// values withheld. A line that names `secrets` and does not read as JSON is said by its length alone.
+    public static func said(_ line: Data, limit: Int) -> String {
+        guard line.range(of: Data(#""secrets""#.utf8)) != nil else { return String(decoding: line.prefix(limit), as: UTF8.self) }
+        guard var object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else {
+            return "(a line of \(line.count) bytes that names secrets, withheld)"
+        }
+        if var perform = object["perform"] as? [String: Any], let secrets = perform["secrets"] {
+            perform["secrets"] = (secrets as? [String: Any]).map { $0.mapValues { _ in "withheld" } } ?? "withheld"
+            object["perform"] = perform
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        return String(decoding: data.prefix(limit), as: UTF8.self)
+    }
 }

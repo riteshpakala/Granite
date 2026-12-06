@@ -131,6 +131,9 @@ echo '{"perform":{"word":"parrot","input":{"text":"hi"},"model":false}}' | agent
   its own, and answers `called` by id; it refuses a word it did not offer, and a cycle, before waiting on a lane.
 - A host offers an agent to its model only in the `phases` the agent lists and while what it `requires` holds, and
   sends every call the phase it is made in (`perform.phase`), left out by a host that has no phases.
+- A host sends a call the secrets it holds for the agent, only those the agent declares in `secrets`, in
+  `perform.secrets` on the runner's stdin, never its arguments or environment; neither side logs a value, and a
+  trace says them by name alone.
 - A host that learns its environment late (a login shell's PATH) hands `AgentShelf.entries` a provider, asked at
   every process start.
 - A host checks the digest before every launch, and installs again rather than running a changed executable.
@@ -154,6 +157,7 @@ echo '{"perform":{"word":"parrot","input":{"text":"hi"},"model":false}}' | agent
 
 - ``AgentProcess``
 - ``AgentHostAgents``
+- ``AgentHostSecrets``
 - ``AgentProcessCost``
 - ``AgentRemoteError``
 - ``RemoteAgent``

@@ -68,7 +68,8 @@ final class AgentServerCall: @unchecked Sendable {
         let agents = perform.agents.map { ChannelHostAgents(channel: channel, words: $0) }
         let channel = self.channel
         let host = AgentHost(directory: perform.directory, ask: perform.ask, phase: perform.phase, attachments: perform.attachments ?? [],
-                             support: perform.support, model: model, agents: agents, note: { line in try? channel.send(.note(line)) })
+                             support: perform.support, model: model, agents: agents, secrets: perform.secrets ?? .none,
+                             note: { line in try? channel.send(.note(line)) })
         let input = perform.input.data()
         let task = Task {
             do {

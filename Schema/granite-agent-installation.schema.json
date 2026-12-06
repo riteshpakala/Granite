@@ -217,6 +217,13 @@
         "schema" : {
           "$ref" : "#/$defs/schema"
         },
+        "secrets" : {
+          "description" : "the secrets it may ask its host for, by name; a host keeps the values and hands a call only these, never in its input",
+          "items" : {
+            "$ref" : "#/$defs/secret"
+          },
+          "type" : "array"
+        },
         "shell" : {
           "type" : "boolean"
         },
@@ -276,10 +283,79 @@
       "type" : "object"
     },
     "interaction" : {
+      "allOf" : [
+        {
+          "if" : {
+            "properties" : {
+              "kind" : {
+                "const" : "preview"
+              }
+            }
+          },
+          "then" : {
+            "required" : [
+              "paths"
+            ]
+          }
+        },
+        {
+          "if" : {
+            "properties" : {
+              "kind" : {
+                "const" : "signin"
+              }
+            }
+          },
+          "then" : {
+            "required" : [
+              "url"
+            ]
+          }
+        },
+        {
+          "if" : {
+            "properties" : {
+              "kind" : {
+                "const" : "secret"
+              }
+            }
+          },
+          "then" : {
+            "description" : "a secret is named, never held: no key but these",
+            "propertyNames" : {
+              "enum" : [
+                "kind",
+                "name",
+                "why",
+                "url",
+                "keep",
+                "title"
+              ]
+            },
+            "required" : [
+              "name"
+            ]
+          }
+        }
+      ],
       "properties" : {
-        "kind" : {
-          "description" : "what is asked: preview (show these files, the first in front); a client ignores a kind it does not know",
+        "code" : {
+          "description" : "signin: the one-time code to enter at url; short-lived, not a credential",
+          "type" : "string"
+        },
+        "keep" : {
+          "description" : "secret: how the host keeps it: stored (for the agent's later calls, until the person removes it; the default) or once (for its next call alone)",
           "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
+        "kind" : {
+          "description" : "what is asked: preview (show these files, the first in front), signin (open url and enter code there), secret (let the person enter the secret name, which the host keeps); a client ignores a kind it does not know",
+          "pattern" : "^[a-z][a-z0-9-]*$",
+          "type" : "string"
+        },
+        "name" : {
+          "description" : "secret: its name, one of the agent's secrets",
+          "pattern" : "^[A-Z][A-Z0-9_]*$",
           "type" : "string"
         },
         "paths" : {
@@ -293,11 +369,19 @@
         "title" : {
           "description" : "a caption a client may show",
           "type" : "string"
+        },
+        "url" : {
+          "description" : "signin: the page to open; secret: where a person makes one",
+          "pattern" : "^https?://",
+          "type" : "string"
+        },
+        "why" : {
+          "description" : "secret: what it is for",
+          "type" : "string"
         }
       },
       "required" : [
-        "kind",
-        "paths"
+        "kind"
       ],
       "type" : "object"
     },
@@ -446,6 +530,29 @@
           "type" : "object"
         }
       ]
+    },
+    "secret" : {
+      "properties" : {
+        "name" : {
+          "description" : "its name, as an environment variable is named: EXAMPLE_TOKEN",
+          "pattern" : "^[A-Z][A-Z0-9_]*$",
+          "type" : "string"
+        },
+        "url" : {
+          "description" : "where a person makes one",
+          "pattern" : "^https?://",
+          "type" : "string"
+        },
+        "why" : {
+          "description" : "what it is for, in a sentence a host may show",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "name",
+        "why"
+      ],
+      "type" : "object"
     }
   },
   "$id" : "https://github.com/riteshpakala/Granite/blob/main/Schema/granite-agent-installation.schema.json",

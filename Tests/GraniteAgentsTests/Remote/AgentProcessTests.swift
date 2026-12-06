@@ -35,7 +35,7 @@ final class AgentProcessTests: XCTestCase {
         let entries = try await AgentProcess(executable: Self.runner).describe()
         XCTAssertEqual(entries.map(\.word), ["parrot"])
         XCTAssertEqual(entries.first?.module, "AgentRunnerFixture")
-        XCTAssertEqual(entries.first?.schema?.fields.map(\.name), ["text", "notes", "askModel", "delay", "crash", "fail", "fault", "callAgent", "env", "directory"],
+        XCTAssertEqual(entries.first?.schema?.fields.map(\.name), ["text", "notes", "askModel", "delay", "crash", "fail", "fault", "callAgent", "env", "echoSecret", "directory"],
                        "the schema crossed in its own order")
         XCTAssertEqual(entries.first?.guide, "Give it text; it says it back.")
         XCTAssertEqual(entries.first?.takes, ["public.image"], "what it reads of the person's files, said without running it")
@@ -43,6 +43,26 @@ final class AgentProcessTests: XCTestCase {
         XCTAssertEqual(entries.first?.needs, [AgentNeed(word: "echo", why: "says the text back")], "and what it needs")
         XCTAssertEqual(entries.first?.phases, [.sourcing, .craft, .test], "where its host's model may call it on its own choice")
         XCTAssertEqual(entries.first?.requires, [.internet], "and what it requires of the machine")
+        XCTAssertEqual(entries.first?.secrets, [AgentSecret(name: "PARROT_TOKEN", why: "says it was handed one", url: "https://example.com/tokens")],
+                       "and the secrets it may ask for")
+    }
+
+    /// A secret the host holds crosses the pipe in `perform`, never the process's arguments or environment; the runner
+    /// hands the run only what its package declares, and what the run says back has the value withheld.
+    func testASecretCrossesThePipeAndNeverComesBack() async throws {
+        let value = "tok-0123456789abcdef"
+        let process = AgentProcess(executable: Self.runner)
+        let host = AgentHost(secrets: ["PARROT_TOKEN": value, "OTHER_TOKEN": "other-0123456789"])
+        let used = try await process.perform(word: "parrot", input: Data(#"{"text": "hi", "env": "PARROT_TOKEN"}"#.utf8), host: host)
+        let answer = try said(used)
+        XCTAssertEqual(answer["secrets"] as? [String], ["PARROT_TOKEN"], "the runner hands the run what its package declares")
+        XCTAssertEqual(answer["secretLength"] as? Int, value.count, "and the value crossed")
+        XCTAssertNil(answer["envSaid"], "never in the process's environment")
+        let echoed = try await process.perform(word: "parrot", input: Data(#"{"text": "hi", "echoSecret": true}"#.utf8), host: host)
+        XCTAssertFalse(String(decoding: echoed, as: UTF8.self).contains(value), "nothing of the value comes back")
+        XCTAssertEqual(try said(echoed)["secretSaid"] as? String, "[secret PARROT_TOKEN]")
+        let alone = try await process.perform(word: "parrot", input: Data(#"{"text": "hi"}"#.utf8), host: .none)
+        XCTAssertNil(try said(alone)["secrets"], "a host that holds none sends none")
     }
 
     /// The phase of the host's work rides the call across the pipe, and a host that has none sends none.

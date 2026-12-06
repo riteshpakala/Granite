@@ -1,7 +1,7 @@
 //  WHAT: What the app that runs a package offers the run beside its JSON: the folder it works in, what the
 //        person asked, the phase of its work the call is made in, the files the person attached, a folder of the
-//        agent's own, a line of progress the app shows, the model it has loaded, and the agents it calls for the
-//        package. A run reads it through `context.host`.
+//        agent's own, a line of progress the app shows, the model it has loaded, the agents it calls for the
+//        package, and the secrets it holds for the agent. A run reads it through `context.host`.
 //  PIN:  OFFERED, NEVER ASSUMED. `.none` offers nothing, so an app without a model still runs every package;
 //        a package that cannot work without the model asks for it with `model(for:)`, which says whose run
 //        went without.
@@ -12,6 +12,11 @@
 //        knows it, and says it, so a run does what matters in that moment: what an answer stands on while the host
 //        sources, what a plan must say while it strategizes, the step at hand in craft, what was made read back in
 //        test. Nil from a host that has no phases (a script, a test): the run does as its input asks.
+//  PIN:  A SECRET IS NOT A PARAMETER, AND NEVER SAID. A model never writes a token into an input: the person enters it
+//        into the host, which keeps it and hands it here, by name (`secret(_:)`), only among those the package
+//        declares. A run passes a value only to the process that needs it (its stdin, or a child's environment),
+//        never into an argument, an answer, a note or a file; and whatever the run says back has any value it holds
+//        withheld (`AgentHostSecrets.withheld`).
 
 import Foundation
 
@@ -38,13 +43,24 @@ public struct AgentHost: Sendable {
     public let agents: (any AgentHostAgents)?
     /// A line of progress, shown as the host shows its agents' work (an agent map, a log).
     public let note: @Sendable (String) -> Void
+    /// The secrets the host holds for the agent, values included: read by name through `secret(_:)`.
+    let held: AgentHostSecrets
 
     public init(directory: String? = nil, ask: String? = nil, phase: AgentPhase? = nil, attachments: [String] = [],
                 support: String? = nil, model: (any AgentHostModel)? = nil, agents: (any AgentHostAgents)? = nil,
-                note: @escaping @Sendable (String) -> Void = { _ in }) {
+                secrets: AgentHostSecrets = .none, note: @escaping @Sendable (String) -> Void = { _ in }) {
         self.directory = directory; self.ask = ask; self.phase = phase; self.attachments = attachments; self.support = support
-        self.model = model; self.agents = agents; self.note = note
+        self.model = model; self.agents = agents; self.held = secrets; self.note = note
     }
+
+    /// The names of the secrets the host holds for the agent, sorted: among those its package declares
+    /// (`GraniteAgentPackage.secrets`). Empty when it holds none.
+    public var secrets: [String] { held.names }
+
+    /// The value of the secret called `name`, which the host holds for the agent; nil when it holds none by that name,
+    /// or the package does not declare it. Pass it only to the process that needs it: its stdin, or a child's
+    /// environment, never an argument.
+    public func secret(_ name: String) -> String? { held[name] }
 
     /// A host that offers nothing: a call made with JSON alone.
     public static let none = AgentHost()
@@ -64,6 +80,21 @@ public struct AgentHost: Sendable {
     /// The same host, offering `agents` instead.
     public func serving(_ agents: (any AgentHostAgents)?) -> AgentHost {
         AgentHost(directory: directory, ask: ask, phase: phase, attachments: attachments, support: support, model: model,
-                  agents: agents, note: note)
+                  agents: agents, secrets: held, note: note)
+    }
+
+    /// The same host, holding only the secrets called `names`, and withholding their values from what a run says through
+    /// it: its notes, its asks of the model, its calls of other agents.
+    public func holding(only names: [String]) -> AgentHost {
+        let kept = held.only(names)
+        guard !kept.isEmpty else {
+            return AgentHost(directory: directory, ask: ask, phase: phase, attachments: attachments, support: support, model: model,
+                             agents: agents, note: note)
+        }
+        let note = self.note
+        return AgentHost(directory: directory, ask: ask, phase: phase, attachments: attachments, support: support,
+                         model: model.map { WithheldModel(offered: $0, held: kept) },
+                         agents: agents.map { WithheldAgents(offered: $0, held: kept) },
+                         secrets: kept, note: { line in note(kept.withheld(line)) })
     }
 }

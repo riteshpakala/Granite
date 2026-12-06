@@ -19,7 +19,8 @@ generated from the code and checked against it:
 - **Run**: one execution of an agent, for one input.
 - **Package agent**: an agent shipped as a Swift package of its own and called by its word with JSON.
 - **Worker spec**: a worker a host spawns on its own model, described by a package.
-- **Host**: the app or process that calls an agent, and offers it a folder, an ask, notes and a model.
+- **Host**: the app or process that calls an agent, and offers it a folder, an ask, notes, a model and the
+  secrets it holds for it.
 - **Call**: one request of a package agent: an input in; an output, or a failure, out.
 - **Entry**: an agent described as data (§7).
 - **Word**: an agent's name, as a host calls it and a model names it.
@@ -69,8 +70,8 @@ public struct Marble: GraniteAgentPackage {
 ```
 
 - It must declare `word`, `summary`, `Input` and `Output` (both `Codable`), and `run`.
-- It may declare `fields`, `guide`, `lanes` (2 when left out), `makes`, `takes`, `keeps`, `needs`, `phases` and
-  `requires` (§3), and `compute()`.
+- It may declare `fields`, `guide`, `lanes` (2 when left out), `makes`, `takes`, `keeps`, `needs`, `phases`,
+  `requires` and `secrets` (§3), and `compute()`.
 - Its `Output` should conform to `AgentAnswer` (§4.2): an output that does is checked and stamped before it
   leaves the process. One that does not answers as it always did, until the requirement lands (§11).
 - `output(from:)` reads the answer off the run's events. When the output is the event type, it is the last event.
@@ -165,6 +166,19 @@ static let requires: [AgentRequirement] = [.internet]
 
 They say when a host offers the agent at all: in which phases of its work, and on what kind of machine.
 
+- `secrets` lists the secrets the agent may ask its host for, each an `AgentSecret`: its `name`, as an
+  environment variable is named (`^[A-Z][A-Z0-9_]*$`, `EXAMPLE_TOKEN`), `why` in a sentence a host may show, and a
+  `url` where a person makes one. A host shows them, keeps the values the person enters, and hands a call the ones
+  it holds (§6), never in its input. A run reads no other: the host hands it none. An answer asks for a missing one
+  by name (`secret`, §4.3).
+
+```swift
+static let token = AgentSecret(name: "EXAMPLE_TOKEN", why: "signs the example CLI in", url: "https://example.com/settings/tokens")
+static let secrets = [token]
+```
+
+It says what an agent may be handed that no input carries, and no answer says back.
+
 ## 4. Input and output
 
 ### 4.1 Input
@@ -208,7 +222,7 @@ host passes on without reading.
 | `expected` | the package | what its call asked for, as it read the call: `kind`, `name`, the measure `made` is held to |
 | `problems` | the package | what it could only do in part (a fallback, a model that said nothing): `kind`, `text`; not a refusal |
 | `payloads` | the package | files among `paths` that follow a standard of their own: `path`, and `schema`, the id the file's own `schema` key says (`craft-timeseries/1`) |
-| `interactions` | the package | what it asks a client to do with what it made (§4.3): `kind` (`preview`), `paths` (the files it is about, lead first, each one of `paths`), `title`; a client performs the interactions it has and ignores the rest |
+| `interactions` | the package | what it asks a client to do (§4.3): `kind` (`preview`, `signin`, `secret`), what it is about (`paths`, the files, lead first, each one of `paths`; `url` and `code`; `name`, `why` and `keep`), `title`; a client performs the interactions it has and ignores the rest |
 
 A runner checks every conforming answer before it is sent (`AgentAnswerCheck`), and refuses it as kind `answer`
 (§4.4) when:
@@ -218,8 +232,10 @@ A runner checks every conforming answer before it is sent (`AgentAnswerCheck`), 
 - a `made` or `expected` kind is not one the package declares in `makes`, or a `made` item lacks its `kind` or
   `name`, or a written or rewritten one names no `path` among `paths`;
 - a payload is not among `paths`, is not a JSON object on disk, or its own `schema` is not the one named;
-- an interaction's `kind` is not one lowercase word, or its `paths` is empty, names a file twice, or names one
-  that is not among `paths` or not on disk;
+- an interaction has no `kind`, or one that is not one lowercase word; a `preview` names no file; its `paths`
+  names a file twice, or one that is not among `paths` or not on disk; its `url` is not an http or https address;
+  a `signin` names no `url`; a `secret` names no `name`, names one the package does not declare in `secrets`, or
+  carries any key but `kind`, `name`, `why`, `url`, `keep` and `title`;
 - `problems` or `notes` is not a list of its shape.
 
 Paths are compared as files: each read against `directory` when relative and standardized. The key a host reads
@@ -227,22 +243,37 @@ for measure is `made` against `expected`: what the agent was told, and what it m
 
 ### 4.3 Interactions
 
-An answer's `interactions` say what the agent would like the person to do with what it made, in words any client
-reads. An agent never names a client's UI. A client performs each interaction it has a compatible way to perform,
-and ignores the rest: the files are in `paths` either way, so a client with none loses nothing.
+An answer's `interactions` say what the agent would like the person to do with what it made, or for the agent
+(sign in where its CLI waits, enter a secret it needs), in words any client reads. An agent never names a
+client's UI. A client performs each interaction it has a compatible way to perform, and ignores the rest: the
+files are in `paths` either way, so a client with none loses nothing.
 
-| Kind | What a client is asked |
-| --- | --- |
-| `preview` | show these files to the person, the first in front |
+| Kind | What a client is asked | With |
+| --- | --- | --- |
+| `preview` | show these files to the person, the first in front | `paths` |
+| `signin` | open a page and enter a one-time code there: a sign-in the agent's CLI started and waits on | `url`, `code` |
+| `secret` | let the person enter a secret the agent needs into the host, which keeps it and hands it to the agent's later calls | `name`, `why`, `url`, `keep` |
 
 - `kind` is one lowercase word. A client must not fail on a kind it does not know, and the runner's check does
   not hold a kind to this table, so an agent may say a kind before clients perform it.
-- `paths` are the files it is about, lead first. Each must be one of the answer's `paths`, on disk.
-- `title` is a caption a client may show beside them.
+- `paths` are the files it is about, lead first. Each must be one of the answer's `paths`, on disk. A `preview`
+  names at least one; a kind about no file leaves `paths` out.
+- `url` is a web page, an http or https address: for `signin` the one to open, for `secret` where a person makes
+  one. A client must not open an address of any other scheme.
+- `code` is the code a `signin` asks the person to enter at `url`. It is short-lived and not a credential: what the
+  sign-in grants stays with the agent's CLI. A web flow with no code leaves it out.
+- `name` is one of the agent's `secrets` (§3), and `why` what it is for. `keep` is how the host keeps the value:
+  `stored` (for the agent's later calls, until the person removes it; what a host does when `keep` is left out) or
+  `once` (for its next call alone).
+- **A secret is named, never held.** A `secret` carries no value and no key but its own. The person enters the
+  value into the host, never into a model's composer or the answer, and the host hands it to calls as §6 says.
+- `title` is a caption a client may show beside it.
 - A kind is added to this table when a client needs one, as a minor change (§11).
 
 ```swift
 var interactions: [AgentInteraction] { [.preview(["veil/beach.marked.png", "veil/beach.digest.png"], title: "Watermarked")] }
+var interactions: [AgentInteraction] { [.signin(url: "https://example.com/device", code: "WDJB-MJHT", title: "Sign in to Example")] }
+var interactions: [AgentInteraction] { [.secret(Self.token)] }   // keep: .once for one call alone
 ```
 
 ### 4.4 Refusals
@@ -297,6 +328,7 @@ A run reads what its host offers through `context.host`, an `AgentHost`:
 | `note(_:)` | A line of progress the host shows as it shows its agents' work | Does nothing |
 | `model` | The model the host has loaded (`AgentHostModel`) | nil: the host has none |
 | `agents` | The agents the host calls for the run (`AgentHostAgents`): the agent's `needs` it can serve, in `words` | nil: the host calls none |
+| `secrets` | The names of the secrets the host holds for the agent, among those it declares (§3); `secret(name)` reads a value | `[]`, and `secret` answers nil: the host holds none |
 
 - `model.object(schema:system:user:maxTokens:seconds:)` answers a JSON object that fits a JSON Schema.
 - `model.text(system:user:maxTokens:seconds:)` answers text.
@@ -313,6 +345,13 @@ A run reads what its host offers through `context.host`, an `AgentHost`:
 - The ask is never a field of `Input`. A model writes a call's input; it never writes what the person asked.
 - The phase is never a field of `Input` either. The host knows which phase its work is in and says it; a model
   does not write it. A host hands the agents it calls for a run (`agents`) the phase it handed that run.
+- **A secret is never a field of `Input`, and never said.** The person enters it into the host (a `secret`
+  interaction asks, §4.3), and the host hands a call only the secrets its agent declares. A run must pass a value
+  only to the process that needs it (its stdin, or a child's environment), never an argument, an answer, a note or
+  a file. Whatever a run says back through its host (its answer, its notes, its asks of the model, its calls of
+  other agents, the sentence it fails with) has every value it holds withheld, said as `[secret NAME]`.
+- A host must keep a value out of a model's context, a call's input and every record, and should keep it where its
+  system keeps secrets (a keychain), under the agent and the secret's name.
 - Attachments and the support folder are never fields of `Input` either. A model names the files it means in
   the input (a `path`); the files the person attached ride the host, and an agent reads the one a call means
   from `attachments` when its input names none.
@@ -334,11 +373,12 @@ holds them.
 ```
 
 - Every entry has `kind` (`package` or `worker`), `word`, `summary`, `module` and `type`.
-- A package's entry adds `schema`, `fields`, `lanes`, `guide`, `makes`, `takes`, `keeps`, `needs`, `phases` and
-  `requires` (§3), so a host knows what to hand a call, whether to place a folder for it, which agents to offer
-  it, in which phases its model may call it and what the machine must offer, without running the agent.
-- `phases` is left out by an agent that lists none (craft and test), and `requires` by one that requires
-  nothing.
+- A package's entry adds `schema`, `fields`, `lanes`, `guide`, `makes`, `takes`, `keeps`, `needs`, `phases`,
+  `requires` and `secrets` (§3), so a host knows what to hand a call, whether to place a folder for it, which
+  agents to offer it, in which phases its model may call it, what the machine must offer and which secrets it may
+  ask for, without running the agent.
+- `phases` is left out by an agent that lists none (craft and test), `requires` by one that requires nothing, and
+  `secrets` by one that asks for none.
 - A worker's entry adds `toolNames`, `budget`, `shell` and `reportRule`. A worker described by an entry opens
   its prompt as its host's workers do.
 
@@ -354,7 +394,7 @@ itself by its one key. The runner writes to its stdout and reads its stdin. Its 
 | Message | From | When | Body |
 | --- | --- | --- | --- |
 | `hello` | runner | first | `wire` (`"granite-agent/1"`), `pid`, `answer` (`"granite-answer/1"` from a runner whose calls keep it) |
-| `perform` | host | after `hello` | `word`, `input`, `directory`, `ask`, `phase`, `attachments`, `support` and `agents` (§6, each only when the host offers it), `model` (whether the host offers one) |
+| `perform` | host | after `hello` | `word`, `input`, `directory`, `ask`, `phase`, `attachments`, `support`, `agents` and `secrets` (§6, each only when the host offers it), `model` (whether the host offers one) |
 | `note` | runner | any time | a line of progress |
 | `model` | runner | any time | `id`, `kind` (`object` or `text`), `schema`, `system`, `user`, `maxTokens`, `seconds` |
 | `answer` | host | after a `model` | `id`, and exactly one of `object`, `text` or `error` |
@@ -384,6 +424,10 @@ Further rules:
 - **A needed agent is the host's call.** The host runs it as it runs any call (its own process, its own support
   folder and lane) and answers `called`. A host must refuse a word that is not among the `agents` it offered,
   and must refuse a cycle (an agent called again inside its own call) before it waits on a lane.
+- **A secret crosses once.** `perform.secrets`, name to value, is the only place a value travels: on the runner's
+  stdin, never its arguments or its environment. A host sends only the secrets the agent declares, and a runner
+  hands its run only those. Neither side logs a value: a trace, or a report of a line it could not read, says a
+  perform's secrets by name alone.
 - **Ending a call.** `cancel`, or SIGTERM to the runner's process group, ends the run, and the runner says
   `failed`. A host that receives no answer must end the process: SIGTERM, then SIGKILL after a grace.
 - **The host's end closing is not a cancel.** It means the host sends nothing more. The call runs on, and an
@@ -471,13 +515,13 @@ A host installs a package as a runner on its shelf:
 - **The version.** `granite-agent/<major>` names the wire, the entry and the installation together.
 - **A minor change** adds an optional field. A reader must ignore fields it does not know, so it stays
   `granite-agent/1`. `makes`, `hello.answer`, `refused`, the answer's reserved keys, `takes`, `keeps`,
-  `needs`, `phases`, `requires`, `perform`'s `attachments`, `support`, `agents` and `phase`, and the installation's
-  `dependencies` came so. The
+  `needs`, `phases`, `requires`, `secrets`, `perform`'s `attachments`, `support`, `agents`, `phase` and `secrets`,
+  and the installation's `dependencies` came so. The
   `agent` and `called` messages came in place too, while Granite is unreleased: a runner sends `agent` only
   when its host's `perform` offered `agents`, so a host from before them is never sent one.
 - **The answer.** `granite-answer/<major>` names the answer (§4.2) apart from the wire: a new reserved key is
-  minor, and so is a new interaction kind (§4.3); `interactions` came so, and the answer stayed
-  `granite-answer/1`. Conforming is opt-in until every agent of a shelf conforms; then `Output: AgentAnswer` is required,
+  minor, and so is a new interaction kind (§4.3); `interactions` came so, then `signin` and `secret` with their
+  optional fields, and the answer stayed `granite-answer/1`. Conforming is opt-in until every agent of a shelf conforms; then `Output: AgentAnswer` is required,
   in a release of its own, so no install of an older agent stops building in between.
 - **A breaking change** takes the next major. A host must refuse a runner whose `hello` names a major it does
   not speak, with a sentence.
@@ -493,7 +537,7 @@ A host installs a package as a runner on its shelf:
 - [ ] A field a call may leave out is optional; choices are `CaseIterable` `String` enums; `directory` is the
       host's.
 - [ ] Files written are named in `path` or `paths`.
-- [ ] What it would like the person to do with what it made is said in `interactions` (`preview`), never as a
+- [ ] What it would like the person to do is said in `interactions` (`preview`, `signin`, `secret`), never as a
       client's UI by name.
 - [ ] `makes` says each kind it makes and where; its `Output` is an `AgentAnswer` that says `made` against
       `expected`, and its errors are `AgentRefusal`s or `AgentRefusing`.
@@ -506,6 +550,9 @@ A host installs a package as a runner on its shelf:
 - [ ] An agent a model may call before the work is under way lists its `phases`; a call made in `sourcing` or
       `strategizing` changes nothing; it reads `context.host.phase` and does what matters then. One that cannot
       work without the network declares `requires`.
+- [ ] An agent that needs a token declares it in `secrets`, reads it through `context.host.secret(_:)`, and
+      passes it to its CLI on stdin or in a child's environment, never an argument; without one it answers a
+      `secret` interaction, and a sign-in its CLI started and waits on is a `signin`. It never says a value back.
 - [ ] `guide` says how to use it well when `summary` cannot.
 - [ ] Each agent has its two-line record, and a test finds it with `GraniteRoster.discovered()`.
 - [ ] Nothing prints for a host to read: notes go through `context.host.note`.
@@ -525,6 +572,9 @@ A host installs a package as a runner on its shelf:
 - [ ] It reads a refusal by its kind, and a fault as a fault.
 - [ ] It performs the interactions it has a compatible way to perform, and ignores the rest, a kind it does not
       know included.
+- [ ] It shows a `signin`'s page (http or https only) and code, and takes a `secret` in a field of its own, never
+      a model's composer; it keeps the value out of every model context, input and record, and hands a call only
+      the secrets its agent declares (`perform.secrets`).
 - [ ] It installs from source (§10), refuses clashing words, and checks the digest before every launch.
 - [ ] It rebuilds from the record: a repository at its recorded `revision`, its dependencies resolved afresh and
       recorded in `dependencies`.

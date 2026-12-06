@@ -66,6 +66,7 @@ its own, one call each: <doc:RemoteAgents>. The standard both follow is `Schema/
 - ``AnyWorkerSpec``
 - ``AgentPackageError``
 - ``AgentMake``
+- ``AgentSecret``
 
 ### What a call answers
 
@@ -89,6 +90,7 @@ its own, one call each: <doc:RemoteAgents>. The standard both follow is `Schema/
 
 - ``AgentHost``
 - ``AgentHostModel``
+- ``AgentHostSecrets``
 - ``AgentHostError``
 
 ### Hosting a package agent

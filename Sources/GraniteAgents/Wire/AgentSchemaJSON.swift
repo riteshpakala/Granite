@@ -53,6 +53,8 @@ public enum AgentSchemaJSON {
                                 "the phases of a host's work in which its model may call it on its own choice; left out: craft and test; empty: only on a person's word"),
             "requires": described(["type": "array", "items": ["type": "string", "pattern": "^[a-z][a-z0-9-]*$"]],
                                   "what must be true of the machine for a call to work: internet; a host ignores a requirement it does not know"),
+            "secrets": described(["type": "array", "items": ["$ref": "#/$defs/secret"]],
+                                 "the secrets it may ask its host for, by name; a host keeps the values and hands a call only these, never in its input"),
             "toolNames": ["type": "array", "items": string],
             "budget": ["type": "string", "enum": WorkerBudget.allCases.map(\.rawValue)],
             "shell": ["type": "boolean"],
@@ -76,6 +78,18 @@ public enum AgentSchemaJSON {
             "word": described(["type": "string", "pattern": "^[a-z][a-z0-9-]*$"], "the word the needed agent is called by"),
             "why": described(string, "what it is needed for, in a sentence a host may show"),
             "source": described(string, "where it can be had when a host has no store to find it in: a git URL"),
+        ],
+    ]
+
+    nonisolated(unsafe) static let secretName: [String: Any] = ["type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"]
+    nonisolated(unsafe) static let webPage: [String: Any] = ["type": "string", "pattern": "^https?://"]
+
+    nonisolated(unsafe) static let secret: [String: Any] = [
+        "type": "object", "required": ["name", "why"],
+        "properties": [
+            "name": described(secretName, "its name, as an environment variable is named: EXAMPLE_TOKEN"),
+            "why": described(string, "what it is for, in a sentence a host may show"),
+            "url": described(webPage, "where a person makes one"),
         ],
     ]
 
@@ -120,18 +134,31 @@ public enum AgentSchemaJSON {
     ]
 
     nonisolated(unsafe) static let interaction: [String: Any] = [
-        "type": "object", "required": ["kind", "paths"],
+        "type": "object", "required": ["kind"],
         "properties": [
             "kind": described(["type": "string", "pattern": "^[a-z][a-z0-9-]*$"],
-                              "what is asked: preview (show these files, the first in front); a client ignores a kind it does not know"),
+                              "what is asked: preview (show these files, the first in front), signin (open url and enter code there), secret (let the person enter the secret name, which the host keeps); a client ignores a kind it does not know"),
             "paths": described(["type": "array", "minItems": 1, "items": string], "the files it is about, lead first, each one of the answer's paths"),
             "title": described(string, "a caption a client may show"),
+            "url": described(webPage, "signin: the page to open; secret: where a person makes one"),
+            "code": described(string, "signin: the one-time code to enter at url; short-lived, not a credential"),
+            "name": described(secretName, "secret: its name, one of the agent's secrets"),
+            "why": described(string, "secret: what it is for"),
+            "keep": described(["type": "string", "pattern": "^[a-z][a-z0-9-]*$"],
+                              "secret: how the host keeps it: stored (for the agent's later calls, until the person removes it; the default) or once (for its next call alone)"),
+        ],
+        "allOf": [
+            ["if": ["properties": ["kind": ["const": AgentInteraction.previewKind]]], "then": ["required": ["paths"]]],
+            ["if": ["properties": ["kind": ["const": AgentInteraction.signinKind]]], "then": ["required": ["url"]]],
+            ["if": ["properties": ["kind": ["const": AgentInteraction.secretKind]]],
+             "then": described(["required": ["name"], "propertyNames": ["enum": AgentInteraction.secretKeys]],
+                               "a secret is named, never held: no key but these")],
         ],
     ]
 
     static var definitions: [String: Any] {
-        ["schema": schemaForm, "field": field, "entry": entryObject, "make": make, "need": need, "phase": phase, "refusal": refusal,
-         "answer": answerObject, "interaction": interaction]
+        ["schema": schemaForm, "field": field, "entry": entryObject, "make": make, "need": need, "phase": phase, "secret": secret,
+         "refusal": refusal, "answer": answerObject, "interaction": interaction]
     }
 
     /// One agent, described: what `--describe` prints and an installation keeps.
@@ -162,7 +189,9 @@ public enum AgentSchemaJSON {
                            "support": described(string, "a folder of the agent's own, kept by the host across calls, installs and rebuilds"),
                            "model": described(["type": "boolean"], "whether the host offers its model"),
                            "agents": described(["type": "array", "items": string],
-                                               "the agents the host will call for the run, by word: the package's needs it can serve")],
+                                               "the agents the host will call for the run, by word: the package's needs it can serve"),
+                           "secrets": described(["type": "object", "propertyNames": secretName, "additionalProperties": string],
+                                                "the secrets the host holds for the agent, name to value: only ones it declares, sent only when there are some; never logged, never in an answer")],
         ]
         let call: [String: Any] = [
             "type": "object", "required": ["id", "word", "input"],

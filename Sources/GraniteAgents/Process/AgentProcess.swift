@@ -5,6 +5,8 @@
 //  PIN:  ONE PROCESS, ONE CALL, THEN RELEASED. Nothing of a call outlives it: the GPU device, the web page, the
 //        model's asks are the process's, and the process is gone when the answer is in. A call that will not
 //        end is ended: cancelling sends `cancel` and SIGTERM to its group, and SIGKILL follows the grace.
+//  PIN:  SECRETS GO OVER STDIN. The secrets the host holds for the agent ride the `perform` line on the process's
+//        stdin, never its arguments or its environment, which other processes of the person's can read.
 //  PIN:  THE ENVIRONMENT IS READ WHEN A PROCESS STARTS. A host that learns its environment late (a login shell's
 //        PATH, read after launch) hands a provider, asked at every start, so an agent finds the tools the person
 //        has (`gh`, `hf`) whenever the host has learned where they are. A dictionary is one that never changes.
@@ -56,7 +58,8 @@ public struct AgentProcess: Sendable {
         let child = try AgentChild(executable: executable, arguments: [], directory: directory, environment: environment)
         let call = AgentWire.Perform(word: word, input: json, directory: host.directory, ask: host.ask, phase: host.phase,
                                      attachments: host.attachments.isEmpty ? nil : host.attachments, support: host.support,
-                                     model: host.model != nil, agents: host.agents.map(\.words))
+                                     model: host.model != nil, agents: host.agents.map(\.words),
+                                     secrets: host.held.isEmpty ? nil : host.held)
         let asks = AskCount()
         let result = await withTaskCancellationHandler {
             await Self.serve(child, word: word, call: call, host: host, asks: asks)
