@@ -183,6 +183,7 @@ case .sourcing: break       // what an answer or a plan will stand on
 case .strategizing: break   // what a plan's steps must say
 case .craft: break          // the step at hand
 case .test: break           // what was made, read back
+case .writing: break        // the attachment, brought into a manuscript as what it can hold
 case nil: break             // a call made with JSON alone: as the input asks
 }
 ```

@@ -33,7 +33,9 @@ final class AgentPhaseTests: XCTestCase {
         XCTAssertEqual(AnyAgentPackage(EchoPackage.self).requires, [])
         XCTAssertEqual(AgentPhase.statement([.test, .sourcing]), "sourcing, test")
         XCTAssertEqual(AgentPhase.statement([]), "no phase")
-        XCTAssertEqual(AgentPhase.allCases.filter(\.changes), [.craft, .test], "sourcing and strategizing change nothing")
+        XCTAssertEqual(AgentPhase.allCases.filter(\.changes), [.craft, .test, .writing], "sourcing and strategizing change nothing")
+        XCTAssertEqual(AgentPhase.statement([.writing, .sourcing]), "sourcing, writing", "writing comes after a run's four")
+        XCTAssertFalse(AgentPhase.unlisted.contains(.writing), "an agent that lists nothing is not brought into a manuscript")
         XCTAssertEqual(AgentRequirement.internet.said, "the internet")
     }
 
@@ -91,7 +93,7 @@ final class AgentPhaseTests: XCTestCase {
             let kept = try await look("support", in: phase)
             XCTAssertEqual(kept.paths.count, 1, "what it keeps in its own folder is not the host's work")
         }
-        for phase in [AgentPhase.craft, .test] {
+        for phase in [AgentPhase.craft, .test, .writing] {
             let made = try await look("folder", in: phase)
             XCTAssertEqual(made.paths.count, 1, "\(phase.rawValue) may make things")
         }

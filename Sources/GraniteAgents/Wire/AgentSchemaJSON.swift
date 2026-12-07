@@ -135,7 +135,7 @@ public enum AgentSchemaJSON {
 
     nonisolated(unsafe) static let phase: [String: Any] = described(
         ["type": "string", "enum": AgentPhase.allCases.map(\.rawValue)],
-        "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work) and test (the work checked and put right) may")
+        "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work), test (the work checked and put right) and writing (a writer bringing a file into a manuscript) may")
 
     nonisolated(unsafe) static let refusal: [String: Any] = [
         "type": "object", "required": ["kind", "reasons"],

@@ -563,12 +563,13 @@
       "type" : "object"
     },
     "phase" : {
-      "description" : "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work) and test (the work checked and put right) may",
+      "description" : "a phase of a host's work: sourcing (gathering what an answer or a plan stands on) and strategizing (a plan is being written) change nothing; craft (the work), test (the work checked and put right) and writing (a writer bringing a file into a manuscript) may",
       "enum" : [
         "sourcing",
         "strategizing",
         "craft",
-        "test"
+        "test",
+        "writing"
       ],
       "type" : "string"
     },

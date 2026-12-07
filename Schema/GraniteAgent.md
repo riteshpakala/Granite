@@ -145,8 +145,14 @@ into the host's folder.
   | `strategizing` | Deciding what to do: a plan is being written | Changes nothing |
   | `craft` | Doing the work | May make and change things |
   | `test` | Checking the work, and putting right what the checks found | May make and change things |
+  | `writing` | Bringing a file into a writer's manuscript, on the person's choice of this agent | May make things |
 
   - An agent that lists none is available in `craft` and `test`. An empty list means only on a person's word.
+  - `writing` is not a phase of a run. A host calls an agent there when a writer brings a file into their
+    manuscript and picks that agent to bring it: the agent `takes` the file's type, reads the attachment it is
+    handed, and answers with what the manuscript holds in its place, a picture written into the host's folder
+    and named as the answer's lead `path`. A host that has no manuscript never calls it there. A host from
+    before `writing` drops an installation that lists it, so an agent that lists it needs a host that knows it.
   - An agent that lists `sourcing` or `strategizing` must change nothing in a call made there: no file in the
     host's folder, nothing outside the machine. An answer from such a call that names a path in the host's
     folder is refused as kind `answer` (§4.4). What it writes under its own folder (`keeps`) is not held.

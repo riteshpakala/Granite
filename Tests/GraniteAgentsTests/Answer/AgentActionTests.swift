@@ -100,7 +100,8 @@ final class AgentActionTests: XCTestCase {
         XCTAssertEqual(AgentReference.Row("k", answers: "top", Nulls()).answers, ["top": .object(["kept": .integer(1)])], "a row leaves its nulls out")
         XCTAssertEqual(AgentReference.Row("k", answers: "top", Double.nan).answers, [:], "a value that does not encode answers nothing")
         XCTAssertEqual(AgentAction.acts("tint", defaultIn: [.test, .craft]).defaultIn, [.craft, .test])
-        XCTAssertEqual(AgentAction.acts("tint").available(among: AgentPhase.allCases), [.craft, .test])
+        XCTAssertEqual(AgentAction.acts("tint").available(among: AgentPhase.allCases), [.craft, .test, .writing])
+        XCTAssertEqual(AgentAction.acts("trace", defaultIn: [.writing]).available(among: [.writing]), [.writing], "an action that makes a stand-in")
         XCTAssertEqual(AgentAction.looks("peek").available(among: [.test, .sourcing]), [.sourcing, .test])
         XCTAssertEqual(AgentEffect.allCases.filter(\.changes), [.acts])
     }
